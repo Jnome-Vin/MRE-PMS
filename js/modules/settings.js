@@ -4,7 +4,7 @@ import * as M from '../core/model.js';
 import * as auth from '../core/auth.js';
 import * as api from '../core/api.js';
 import * as sync from '../core/sync.js';
-import { getApiUrl, setApiUrl, APP, SITE, FLOOR } from '../core/config.js';
+import { getApiUrl, setApiUrl, APP, SITE, FLOOR, UNIT, feature } from '../core/config.js';
 import { esc, toast, openModal, closeModal, confirmBox, thDate, fmt0 } from '../core/ui.js';
 import { randomString } from '../core/auth.js';
 import { printInFrame } from '../core/printframe.js';
@@ -12,6 +12,9 @@ import * as sec from '../core/security.js';
 import { isServerMode } from '../core/config.js';
 
 const num = (el, id) => Number(el.querySelector('#' + id).value) || 0;
+// ช่องที่ซ่อนอยู่ (เช่น ไม่มีตู้เย็นในระบบคลัง) → คงค่าเดิมไว้
+const numOr = (el, id, old) => el.querySelector('#' + id) ? num(el, id) : old;
+const HAS_OCC = SITE.kind !== 'warehouse';   // คลังสินค้าไม่มีผู้พักร่วม
 const val = (el, id) => el.querySelector('#' + id).value.trim();
 
 // กล่องยืนยันด้วยรหัสผ่าน (ซ้อนบนหน้าต่างที่เปิดอยู่) → { newCode } เมื่อรหัสถูก · null เมื่อยกเลิก
@@ -89,9 +92,9 @@ export default {
           <label>ค่าน้ำ (บาท/หน่วย)</label><input id="water" type="number" step="0.5" value="${rt.water}">
           <label>ค่าไฟ (บาท/หน่วย)</label><input id="elec" type="number" step="0.5" value="${rt.elec}">
           <label>ค่าที่จอดมาตรฐาน</label><input id="pfee" type="number" step="50" value="${rt.parkingFee}">
-          <label>ค่าตู้เย็นมาตรฐาน</label><input id="ffee" type="number" step="50" value="${rt.fridgeFee}">
+          ${feature('fridge') ? `<label>ค่าตู้เย็นมาตรฐาน</label><input id="ffee" type="number" step="50" value="${rt.fridgeFee}">` : ''}
           <label>ครบกำหนดชำระ (วันที่)</label><input id="due" type="number" min="1" max="28" value="${rt.dueDay}">
-          <label>ผู้พักร่วมสูงสุด/คลัง</label><input id="maxocc" type="number" min="0" max="10" value="${rt.maxOccupants ?? 2}">
+          ${HAS_OCC ? `<label>ผู้พักร่วมสูงสุด/${UNIT}</label><input id="maxocc" type="number" min="0" max="10" value="${rt.maxOccupants ?? 2}">` : ''}
           <label>น้ำ/ไฟ ขั้นต่ำ</label><label style="color:inherit"><input type="checkbox" id="minon" ${rt.minOn ? 'checked' : ''} style="width:auto"> ใช้ขั้นต่ำ</label>
           <label>น้ำประปา ขั้นต่ำ</label><span><input id="mwu" type="number" min="0" value="${rt.minWaterUnits ?? 1}" style="width:70px"> หน่วย × อัตราตามสัญญา</span>
           <label>ไฟฟ้า ขั้นต่ำ</label><span><input id="meu" type="number" min="0" value="${rt.minElecUnits ?? 1}" style="width:70px"> หน่วย × อัตราตามสัญญา</span>
@@ -157,7 +160,7 @@ export default {
     const re = () => this.render(el, nav);
     const $e = s => el.querySelector(s);
 
-    $e('#saveRates').onclick = async () => { await db.put('settings', { ...rt, id: 'rates', water: num(el, 'water'), elec: num(el, 'elec'), parkingFee: num(el, 'pfee'), fridgeFee: num(el, 'ffee'), dueDay: num(el, 'due') || 5, maxOccupants: num(el, 'maxocc'),
+    $e('#saveRates').onclick = async () => { await db.put('settings', { ...rt, id: 'rates', water: num(el, 'water'), elec: num(el, 'elec'), parkingFee: num(el, 'pfee'), fridgeFee: numOr(el, 'ffee', rt.fridgeFee), dueDay: num(el, 'due') || 5, maxOccupants: numOr(el, 'maxocc', rt.maxOccupants),
       minOn: $e('#minon').checked, minWaterUnits: num(el, 'mwu'), minElecUnits: num(el, 'meu') }); toast('บันทึกอัตราแล้ว'); };
     $e('#saveProp').onclick = async () => { await db.put('settings', { ...p, id: 'property', name: val(el, 'pname'), nameEn: val(el, 'pnameen'), legalName: val(el, 'plegal'),address: val(el, 'paddr'), addressEn: val(el, 'paddren'), bankText: val(el, 'pbank'), wifi: val(el, 'pwifi'), phone: val(el, 'pphone'), taxId: val(el, 'ptax'),
       promptpay: val(el, 'ppp'), billNote: val(el, 'pnote'), billNoteEn: val(el, 'pnoteen'), showQr: $e('#pqr').checked, claudeSlip: $e('#pclaude').checked }); toast('บันทึกแล้ว'); };
