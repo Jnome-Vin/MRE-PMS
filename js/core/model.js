@@ -267,15 +267,39 @@ export async function migrateData() {
   if (siteUnits.length) {
     const ids = new Set(siteUnits.map(u => u.id));
     const used = new Set([...db.all('tenants', { raw: true }), ...db.all('bills', { raw: true })].map(o => String(o.room || '')));
+    // คลังที่รวมกัน (SITE.merged เช่น { '448/2-AB': ['448/2-A', '448/2-B'] }) หรือเลิกใช้ (SITE.retired): ลบแบบซิงก์ให้ทุกเครื่อง ถ้าไม่มีผู้เช่าหรือบิล
+    const merged = Object.entries(SITE.merged || {}), retired = new Set([...(SITE.retired || []), ...merged.flatMap(([, olds]) => olds)]);
+    const roomArea = {};
     for (const r of db.all('rooms', { withDeleted: true, raw: true })) {
       if (ids.has(r.id) || used.has(r.id)) continue;
-      // คลังที่เลิกใช้ (SITE.retired เช่น รวม 448/2-A + 448/2-B เป็น 448/2AB): ลบแบบซิงก์ให้ทุกเครื่อง
-      if ((SITE.retired || []).includes(r.id)) { if (!r.deleted) await db.remove('rooms', r.id); }
+      if (retired.has(r.id)) { if (!r.deleted) { roomArea[r.id] = Number(r.area) || 0; await db.remove('rooms', r.id); } }
       else if (r.updatedBy === 'seed') await db.hardRemove('rooms', r.id);
     }
+    // ผังที่บันทึกไว้ (อาจปรับในแอปจนไม่รับไฟล์ layout.json ใหม่): กรอบของคลังเดิมรวมเป็นกรอบเดียวของคลังใหม่
+    const lay = db.get('settings', 'layout');
+    if (lay?.floors && merged.length) {
+      let changed = false; const floors = JSON.parse(JSON.stringify(lay.floors));
+      for (const [nid, olds] of merged) for (const fl of Object.values(floors)) {
+        const bx = fl.boxes || {}, have = olds.filter(o => bx[o] && !used.has(o));
+        if (!have.length) continue;
+        if (!bx[nid]) {
+          const x1 = Math.min(...have.map(o => bx[o][0])), y1 = Math.min(...have.map(o => bx[o][1]));
+          const x2 = Math.max(...have.map(o => bx[o][0] + bx[o][2])), y2 = Math.max(...have.map(o => bx[o][1] + bx[o][3]));
+          bx[nid] = [x1, y1, +(x2 - x1).toFixed(2), +(y2 - y1).toFixed(2)];
+        }
+        for (const o of have) delete bx[o];
+        changed = true;
+      }
+      if (changed) await db.put('settings', { ...lay, floors });
+    }
+    // พื้นที่ของคลังใหม่ = รวมพื้นที่คลังเดิม (ถ้ายังไม่ได้กรอก)
     const add = siteUnits.filter(u => !db.all('rooms', { withDeleted: true, raw: true }).some(r => r.id === u.id))
       .map(u => ({ ...u, kind: 'room', label: '', type: SITE.unitType || '', rent: 0, updatedAt: '2000-01-01T00:00:00.000Z', updatedBy: 'seed' }));
     if (add.length) await db.putMany('rooms', add);
+    for (const [nid, olds] of merged) {
+      const nr = db.get('rooms', nid), sum = olds.reduce((a, o) => a + (roomArea[o] || 0), 0);
+      if (nr && !Number(nr.area) && sum) await db.put('rooms', { ...nr, area: sum });
+    }
   }
 }
 
