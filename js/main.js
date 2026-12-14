@@ -219,11 +219,12 @@ async function backupPill(el, server) {
 // ตั้งแต่วันที่ 23 ของเดือน จนกว่าจะออกใบแจ้งหนี้ (บันทึกมิเตอร์ใหม่) ของงวดถัดไปครบทุก${UNIT}ที่มีผู้เช่า
 // แสดงทุกครั้งที่เข้าโปรแกรม · กด "รับทราบ" เพื่อปิด (ปิดถึงตอนออกจากโปรแกรม/เข้าสู่ระบบใหม่)
 let meterAck = '';
+const METER_FROM = '2026-12-23';   // เริ่มใช้การเตือนวันนี้เป็นครั้งแรก (งวดก่อนหน้านี้ไม่เตือนย้อนหลัง)
 function meterDue() {
   const P = workingPeriod(), [y, m] = P.split('-').map(Number), s = new Date(y, m - 2, 23);
   const start = `${s.getFullYear()}-${String(s.getMonth() + 1).padStart(2, '0')}-23`;
   const now = new Date(), today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  if (today < start) return null;
+  if (today < start || today < METER_FROM) return null;
   const billed = new Set(db.all('bills').filter(b => b.period === P).map(b => b.room));
   // ผู้เช่าที่เข้าหลังวันจดรอบนี้ (วันที่ 23 เดือนก่อน) ยังไม่มีบิลงวดนี้ จึงไม่นับ
   const left = allRooms().filter(r => { const t = r.kind === 'room' && tenantOf(r.id); return t && !billed.has(r.id) && !(t.since && t.since >= start); });

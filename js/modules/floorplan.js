@@ -123,6 +123,25 @@ function bindHover(el) {
   });
 }
 
+// ผังพอดีหน้าจอ: ถ้าผังสูงเกินจอ ย่อความกว้างลงจนเห็นทั้งผังโดยไม่ต้องเลื่อน (ผังแนวตั้ง เช่น โครงการ 2, 3)
+// ไม่ย่อเมื่อผู้ใช้กดขยายหน้าจอ (ปุ่มมุมขวาล่าง) เพราะต้องการเห็นใหญ่ขึ้น
+let fitPlanOff = null;
+function fitPlan(el) {
+  fitPlanOff?.(); fitPlanOff = null;
+  const fp = el.querySelector('#fp'); if (!fp) return;
+  const run = () => {
+    if (!fp.isConnected) return;
+    fp.style.maxWidth = '';
+    if (document.documentElement.classList.contains('zoom-in')) return;
+    const B = fp.getBoundingClientRect(), z = (B.width / fp.offsetWidth) || 1;
+    const ratio = fp.offsetWidth / (fp.offsetHeight || 1);
+    const avail = (window.innerHeight - (B.top + window.scrollY - (document.scrollingElement?.scrollTop || 0)) - 14) / z;
+    if (avail > 200 && fp.offsetHeight > avail) { fp.style.maxWidth = Math.floor(avail * ratio) + 'px'; fp.style.marginInline = 'auto'; }
+  };
+  run();
+  addEventListener('resize', run); fitPlanOff = () => removeEventListener('resize', run);
+}
+
 // ชื่อหน่วยบนผังที่มีรูปพื้นหลัง: ขนาดเดียวกันทุกหน่วย = ขนาดใหญ่ที่สุดที่ทุกหน่วยยังไม่ล้นพื้นที่ของตัวเอง (คำนวณใหม่เมื่อหน้าจอเปลี่ยนขนาด)
 let fitRO = null;
 function fitLabels(el) {
@@ -283,6 +302,7 @@ export default {
     if (draft) return bindEdit(el, re);
 
     bindHover(el);
+    fitPlan(el);
     fitLabels(el);
     if (WH) {   // คลิกคลังว่าง → ฟอร์มสัญญาใหม่ · คลังที่มีผู้เช่า (หรือส่วนกลาง) → ป๊อปอัปรายละเอียด
       const open = id => {
