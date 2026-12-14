@@ -296,6 +296,11 @@ export async function migrateData() {
     const add = siteUnits.filter(u => !db.all('rooms', { withDeleted: true, raw: true }).some(r => r.id === u.id))
       .map(u => ({ ...u, kind: 'room', label: '', type: SITE.unitType || '', rent: 0, updatedAt: '2000-01-01T00:00:00.000Z', updatedBy: 'seed' }));
     if (add.length) await db.putMany('rooms', add);
+    // พื้นที่ตั้งต้นจาก site.js (SITE.areas) — เติมเฉพาะคลังที่ยังไม่ได้กรอกพื้นที่ ค่าที่กรอกไว้แล้วไม่ถูกแตะ
+    for (const [id, area] of Object.entries(SITE.areas || {})) {
+      const r = db.get('rooms', id);
+      if (r && !Number(r.area) && Number(area)) await db.put('rooms', { ...r, area: Number(area) });
+    }
     for (const [nid, olds] of merged) {
       const nr = db.get('rooms', nid), sum = olds.reduce((a, o) => a + (roomArea[o] || 0), 0);
       if (nr && !Number(nr.area) && sum) await db.put('rooms', { ...nr, area: sum });

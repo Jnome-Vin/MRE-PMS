@@ -270,7 +270,8 @@ export default {
 
     el.innerHTML = `
     <div class="top"><h2>ผัง${UNIT}</h2>
-      <div class="seg">${floors.map(f => `<button data-f="${f}" class="${f === floor ? 'on' : ''}">${esc(floorName(f))}</button>`).join('')}</div>
+      <div class="seg">${floors.map(f => { const us = all.filter(r => r.floor === f && r.kind === 'room'), n = us.filter(r => M.tenantOf(r.id)).length;
+        return `<button data-f="${f}" class="${f === floor ? 'on' : ''}">${esc(floorName(f))}${us.length ? ` <small class="seg-n" title="มีผู้เช่า ${n} จาก ${us.length} ${UNIT}">เช่า ${n}/${us.length}</small>` : ''}</button>`; }).join('')}</div>
       ${canEdit && !draft ? '<button class="btn" id="fp-edit">✏️ ปรับผัง</button>' : ''}</div>
     ${draft ? toolsHtml() : `<div class="legend"><span><i style="background:var(--ok-soft);border:1px solid var(--ok)"></i>ไม่มีค้าง</span><span><i style="background:var(--warn-soft);border:1px solid var(--warn)"></i>รอชำระ</span><span><i style="background:var(--bad-soft);border:1px solid var(--bad)"></i>ค้างชำระ</span><span><i style="background:var(--idle-soft);border:1px solid var(--idle)"></i>ว่าง / ส่วนกลาง</span><span>${icons}</span></div>`}
     <div class="${draft || WH ? '' : 'layout'}">${planHtml(all)}${draft || WH ? '' : `<div class="card detail">${detail(sel)}</div>`}</div>`;

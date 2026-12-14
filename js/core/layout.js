@@ -39,7 +39,18 @@ export async function loadFile() {
     const j = await r.json();
     if (!j?.floors || !j.updatedAt) return false;
     const cur = db.get('settings', 'layout');
-    if (cur && String(cur.fileStamp || '') >= String(j.updatedAt)) return false;
+    if (cur && String(cur.fileStamp || '') >= String(j.updatedAt)) {
+      // ผังในเครื่องใหม่กว่าไฟล์ (เคยปรับในแอป): ไม่ทับ แต่เพิ่มโซนที่ยังไม่มี และเปลี่ยนชื่อโซนตาม renameFrom
+      const add = normalize({ floors: Object.fromEntries(Object.entries(j.floors).filter(([f]) => !cur.floors?.[f])) });
+      const floors = { ...(cur.floors || {}), ...add };
+      let changed = Object.keys(add).length > 0;
+      for (const [f, c] of Object.entries(j.floors)) {
+        if (c?.renameFrom && c.name && floors[f]?.name === c.renameFrom) { floors[f] = { ...floors[f], name: String(c.name) }; changed = true; }
+      }
+      if (!changed) return false;
+      await db.put('settings', { ...cur, floors });
+      return true;
+    }
     await db.put('settings', { id: 'layout', floors: normalize(j), fileStamp: String(j.updatedAt) });
     return true;
   } catch { return false; }

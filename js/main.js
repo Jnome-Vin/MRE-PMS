@@ -4,7 +4,7 @@ import { APP, KEY, UNIT, FLOOR, feature } from './core/config.js';
 import * as db from './core/db.js';
 import * as auth from './core/auth.js';
 import * as sync from './core/sync.js';
-import { $, esc, toast, openModal, closeModal } from './core/ui.js';
+import { $, esc, toast, openModal, closeModal, periodLabel } from './core/ui.js';
 import * as seed from './data/seed.js';
 import { renderLogin, renderSetup, renderChangePassword, openReauth } from './modules/login.js';
 
@@ -21,7 +21,7 @@ import * as sec from './core/security.js';
 import { showLock } from './modules/lock.js';
 import * as acc from './core/access.js';
 import { preloadAssets } from './core/docs.js';
-import { migrateData } from './core/model.js';
+import { migrateData, workingPeriod, rooms as allRooms, tenantOf } from './core/model.js';
 import { checkBirthdays } from './modules/birthdays.js';
 import { printScreen } from './core/print.js';
 import { loadFile as loadLayoutFile } from './core/layout.js';
@@ -144,12 +144,13 @@ function renderShell() {
         <label class="ah" title="ซ่อนเมนูเหลือแค่ไอคอน เลื่อนเมาส์มาที่เมนูเพื่อขยาย"><input type="checkbox" data-autohide ${autoHide() ? 'checked' : ''}><span>ซ่อนเมนูอัตโนมัติ</span></label></div>
     </nav>
     <main>
+      <div id="meterbar"></div>
       <div class="statusbar" id="statusbar"></div>
       <section id="view"></section>
     </main>
   </div>`;
   $('#root').querySelectorAll('[data-m]').forEach(b => b.onclick = () => nav.go(b.dataset.m));
-  $('[data-out]').onclick = () => { auth.logout(); route(); };
+  $('[data-out]').onclick = () => { auth.logout(); meterAck = ''; route(); };
   $('[data-lock]').onclick = () => showLock();
   $('[data-autohide]').onchange = e => { autoHide(e.target.checked); $('.app').classList.toggle('autohide', e.target.checked); };
   $('[data-pw]').onclick = () => {
@@ -159,9 +160,11 @@ function renderShell() {
   if (unsubStatus) unsubStatus();
   unsubStatus = sync.onStatus(renderStatus);
   renderView();
+  meterBar();
+  unsubMeter?.(); unsubMeter = db.onChange(col => { if (['bills', 'tenants', 'rooms'].includes(col)) meterBar(); });   // ออกบิลแล้วแถบเตือนหายทันที
   setTimeout(() => checkBirthdays().catch(console.error), 600);   // เตือนวันเกิดผู้เช่าเดือนนี้ (วันละครั้ง)
 }
-let unsubStatus = null;
+let unsubStatus = null, unsubMeter = null;
 
 function renderView() {
   const el = $('#view'); if (!el) return;
@@ -172,6 +175,7 @@ function renderView() {
 
 function renderStatus(st) {
   const el = $('#statusbar'); if (!el) return;
+  meterBar();
   const s = auth.current();
   const a = acc.current();
   const scope = [a.role === 'viewer' && '<span class="pill info" title="บัญชีนี้แก้ไขข้อมูลไม่ได้">👁 ดูอย่างเดียว</span>', a.floors.length && `<span class="pill info" title="เห็นเฉพาะชั้น/โซนที่รับผิดชอบ">เฉพาะ${FLOOR} ${a.floors.join(', ')}</span>`].filter(Boolean).join('');
@@ -209,6 +213,33 @@ async function backupPill(el, server) {
   if (!html || !el.isConnected) return;
   const b = document.createElement('button'); b.className = 'pill bad pay-btn'; b.dataset.bk = '1'; b.textContent = html; b.onclick = act;
   el.prepend(b);
+}
+
+// ---------- เตือนจดมิเตอร์น้ำประปา / ไฟฟ้า ----------
+// ตั้งแต่วันที่ 23 ของเดือน จนกว่าจะออกใบแจ้งหนี้ (บันทึกมิเตอร์ใหม่) ของงวดถัดไปครบทุก${UNIT}ที่มีผู้เช่า
+// แสดงทุกครั้งที่เข้าโปรแกรม · กด "รับทราบ" เพื่อปิด (ปิดถึงตอนออกจากโปรแกรม/เข้าสู่ระบบใหม่)
+let meterAck = '';
+function meterDue() {
+  const P = workingPeriod(), [y, m] = P.split('-').map(Number), s = new Date(y, m - 2, 23);
+  const start = `${s.getFullYear()}-${String(s.getMonth() + 1).padStart(2, '0')}-23`;
+  const now = new Date(), today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  if (today < start) return null;
+  const billed = new Set(db.all('bills').filter(b => b.period === P).map(b => b.room));
+  // ผู้เช่าที่เข้าหลังวันจดรอบนี้ (วันที่ 23 เดือนก่อน) ยังไม่มีบิลงวดนี้ จึงไม่นับ
+  const left = allRooms().filter(r => { const t = r.kind === 'room' && tenantOf(r.id); return t && !billed.has(r.id) && !(t.since && t.since >= start); });
+  return left.length ? { P, left } : null;
+}
+function meterBar() {
+  const el = $('#meterbar'); if (!el) return;
+  const d = visible().some(m => m.id === 'billing') ? meterDue() : null;
+  if (!d || meterAck === d.P) { el.innerHTML = ''; return; }
+  const names = d.left.map(r => r.id).join(', ');
+  el.innerHTML = `<div class="meter-alert" role="alert"><span class="ma-ic">⚠️</span>
+    <div class="ma-tx"><b class="blink-red">ถึงรอบจดมิเตอร์น้ำประปา / ไฟฟ้า งวด${esc(periodLabel(d.P))}</b>
+    <span>ยังไม่ได้บันทึกมิเตอร์และออกใบแจ้งหนี้ ${d.left.length} ${UNIT}: ${esc(names)}</span></div>
+    <button class="btn sm" data-ma-go>📝 ไปจดมิเตอร์</button><button class="btn sm pri" data-ma-ok>รับทราบ</button></div>`;
+  el.querySelector('[data-ma-go]').onclick = () => nav.go('billing');
+  el.querySelector('[data-ma-ok]').onclick = () => { meterAck = d.P; el.innerHTML = ''; };
 }
 
 // บันทึกไม่ได้เพราะสิทธิ์ (ดูอย่างเดียว / นอกชั้น-โซนที่รับผิดชอบ) → แจ้งผู้ใช้แทนการเงียบ
