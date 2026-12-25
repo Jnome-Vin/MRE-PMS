@@ -197,7 +197,7 @@ function renderStatus(st) {
 //   โหมดเครื่องเดียว: ไม่ได้ดาวน์โหลดไฟล์สำรองเกินจำนวนวันที่ตั้งไว้ → กดเพื่อสำรองทันที
 //   โหมด server: ยังไม่ได้เปิดสำรองอัตโนมัติ หรือสำรองครั้งล่าสุดเกิน 2 วัน → ไปหน้าตั้งค่า
 async function backupPill(el, server) {
-  if (!auth.can('settings.view')) return;
+  if (!auth.canSetting('backup')) return;
   let html = '', act = null;
   if (!server) {
     const age = await sec.backupAgeDays(), lim = Number(sec.cfg().remindDays) || 7;
