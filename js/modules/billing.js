@@ -23,16 +23,30 @@ const LINE_TXT = { queued: '⏳ รอส่ง LINE', sent: '✅ ส่ง LINE
 const isCommon = room => ['office', 'laundry'].includes(db.get('rooms', room)?.kind) && !M.tenantOf(room);
 
 // บิลของคลังในเดือนที่เลือก (ถ้ายังไม่มีให้สร้างร่างในหน่วยความจำ)
+// บิลร่าง: ถ้าเปลี่ยนสวิตช์ "ผู้เช่าขอน้ำประปา/ไฟฟ้าเอง" ในสัญญาหลังเริ่มจดมิเตอร์ ให้บิลร่างตามสัญญาล่าสุด (บิลที่ออกแล้วและเดือนที่ผ่านมาไม่เปลี่ยน)
+function selfSync(b) {
+  const t = M.tenantOf(b.room);
+  if (b.status !== 'draft' || b.legacy || (b.payments || []).length || !t || b.tenantId !== t.id || b.period < new Date().toLocaleDateString('sv').slice(0, 7)) return b;
+  if (!!b.noW === !!t.selfWater && !!b.selfE === !!t.selfElec) return b;
+  const ms = M.meterSetup(t, b.room, b.period), o = { ...b };
+  for (const [k, flag, prev, on] of [['w', 'noW', 'wPrev', ms.noW], ['e', 'selfE', 'ePrev', ms.selfE]]) {
+    if (!!b[flag] === on) continue;
+    o[flag] = on; o.mx = [...(o.mx || []).filter(m => m.k !== k), ...ms.mx.filter(m => m.k === k)];
+    if (!on) o[prev] = ms[prev] ?? b[prev] ?? null;
+  }
+  if (o.mx?.length) o.mxSep = true;
+  return o;
+}
 function billFor(r) {
   const ex = db.get('bills', M.billId(period, r.id));
-  if (ex) return ex;
+  if (ex) return selfSync(ex);
   const t = M.tenantOf(r.id), pm = M.prevMeters(r.id, period), rt = M.roomRates(r, t);   // อัตราน้ำ/ไฟตามสัญญาผู้เช่า
   const lastName = db.all('bills').filter(b => b.room === r.id).sort((a, b) => b.period.localeCompare(a.period))[0]?.tenantName;
   const ms = M.meterSetup(t, r.id, period);   // มิเตอร์เพิ่ม · ไฟฟ้าเอง · อัตราตามสัญญาเช่าคลัง
   return { id: M.billId(period, r.id), period, room: r.id, tenantId: t?.id || '', tenantName: t?.name || lastName || r.label || '', lang: t?.lang || 'th',
     rent: t ? Number(t.rent ?? r.rent) || 0 : (r.kind === 'room' ? 0 : Number(r.rent) || 0),
-    wPrev: ms.wPrev !== undefined ? ms.wPrev : pm.w, wCur: null, wRate: rt.water, ePrev: ms.selfE ? null : ms.ePrev !== undefined ? ms.ePrev : pm.e, eCur: null, eRate: rt.elec,
-    ...(ms.selfE ? { selfE: true } : {}), ...(ms.mx.length ? { mx: ms.mx, mxSep: true } : {}), ...(ms.tier ? { tier: ms.tier, wAdd: true } : {}),
+    wPrev: ms.noW ? null : ms.wPrev !== undefined ? ms.wPrev : pm.w, wCur: null, wRate: rt.water, ePrev: ms.selfE ? null : ms.ePrev !== undefined ? ms.ePrev : pm.e, eCur: null, eRate: rt.elec,
+    ...(ms.selfE ? { selfE: true } : {}), ...(ms.noW ? { noW: true } : {}), ...(ms.mx.length ? { mx: ms.mx, mxSep: true } : {}), ...(ms.tier ? { tier: ms.tier, wAdd: true } : {}),
     fridge: Number(t?.fridge) || 0, parking: Number(t?.parkingFee) || 0, items: [], payments: [], status: 'draft', _new: true };
 }
 const rowsFor = () => M.rooms().filter(r => r.kind !== 'room' || M.tenantOf(r.id) || db.get('bills', M.billId(period, r.id))).map(billFor);
@@ -538,8 +552,9 @@ export default {
       const nm0 = k => multi && (k === 'w' ? mxW : mxE).length ? `<div class="note" style="font-size:11px">${esc((db.get('tenants', b.tenantId)?.meters?.[k] || [])[0] || '')}</div>` : '';
       return `<tr data-room="${b.room}" data-r="${b.room}" class="${odd(b) ? 'warnrow' : ''}" ${b.room === focusRoom ? 'style="outline:2px solid var(--brand)"' : ''}>
       <td><b>${b.room}</b></td><td>${esc(b.tenantName)}</td>
-      <td class="n">${inp('wPrev', b.wPrev)}${nm0('w')}</td>
-      <td class="n">${inp('wCur', b.wCur, true)}</td><td class="n" data-wu>${c.wu ?? '-'}${mxW.length ? '<div class="note" style="font-size:11px">รวม</div>' : ''}</td>
+      ${b.noW ? `<td class="n" colspan="3"><span class="pill idle" title="ผู้เช่าชำระค่าน้ำกับการประปาเอง (ตั้งในสัญญาเช่า)">💧 ขอน้ำประปาเอง</span><span data-wu hidden></span></td>`
+        : `<td class="n">${inp('wPrev', b.wPrev)}${nm0('w')}</td>
+      <td class="n">${inp('wCur', b.wCur, true)}</td><td class="n" data-wu>${c.wu ?? '-'}${mxW.length ? '<div class="note" style="font-size:11px">รวม</div>' : ''}</td>`}
       ${b.selfE ? `<td class="n" colspan="3"><span class="pill idle" title="ผู้เช่าชำระค่าไฟกับการไฟฟ้าเอง (ตั้งในสัญญาเช่า)">⚡ ขอไฟฟ้าเอง</span><span data-eu hidden></span></td>`
         : `<td class="n">${inp('ePrev', b.ePrev)}${nm0('e')}</td>
       <td class="n">${inp('eCur', b.eCur, true)}</td><td class="n" data-eu>${c.eu ?? '-'}${mxE.length ? '<div class="note" style="font-size:11px">รวม</div>' : ''}</td>`}
@@ -607,7 +622,7 @@ function printMeterForm(rows) {
     <h3 style="margin:0">${esc(p.name)} — แบบฟอร์มจดมิเตอร์น้ำ-ไฟ</h3><p>สำหรับบิลเดือน ${periodLabel(period)} · วันที่จด ....................... ผู้จด .......................</p>
     <table class="rep" style="font-size:13px"><thead><tr><th>คลัง</th><th>ผู้เช่า</th><th>น้ำ เดิม</th><th style="width:110px">น้ำ ใหม่</th><th>ไฟ เดิม</th><th style="width:110px">ไฟ ใหม่</th><th>หมายเหตุ</th></tr></thead><tbody>
     ${rows.map(b => { const mxW = (b.mx || []).filter(m => m.k === 'w'), mxE = (b.mx || []).filter(m => m.k === 'e'), nm = db.get('tenants', b.tenantId)?.meters || {};
-      return `<tr style="height:30px"><td>${b.room}</td><td>${esc(b.tenantName)}${mxW.length || mxE.length ? ` <small>(${esc([nm.w?.[0], b.selfE ? '' : nm.e?.[0]].filter(Boolean).join(' / '))})</small>` : ''}</td><td>${b.wPrev ?? ''}</td><td></td>${b.selfE ? '<td colspan="2">ขอไฟฟ้าเอง</td>' : `<td>${b.ePrev ?? ''}</td><td></td>`}<td></td></tr>`
+      return `<tr style="height:30px"><td>${b.room}</td><td>${esc(b.tenantName)}${mxW.length || mxE.length ? ` <small>(${esc([b.noW ? '' : nm.w?.[0], b.selfE ? '' : nm.e?.[0]].filter(Boolean).join(' / '))})</small>` : ''}</td>${b.noW ? '<td colspan="2">ขอน้ำประปาเอง</td>' : `<td>${b.wPrev ?? ''}</td><td></td>`}${b.selfE ? '<td colspan="2">ขอไฟฟ้าเอง</td>' : `<td>${b.ePrev ?? ''}</td><td></td>`}<td></td></tr>`
         + Array.from({ length: Math.max(mxW.length, mxE.length) }, (_, i) => `<tr style="height:30px"><td></td><td>↳ ${esc([mxW[i]?.name, mxE[i]?.name].filter(Boolean).join(' / '))}</td><td>${mxW[i]?.prev ?? ''}</td><td></td><td>${mxE[i]?.prev ?? ''}</td><td></td><td></td></tr>`).join(''); }).join('')}
     </tbody></table></div>`);
 }

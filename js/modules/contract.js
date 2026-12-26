@@ -31,7 +31,7 @@ const CSS = `
 .wh-back{border:1px solid #fdba74;background:#fff7ed;border-radius:10px;padding:8px 10px;margin-bottom:8px}
 .wh-h{margin:6px 0 2px;font-size:14px}.wh-cnt{display:flex;align-items:center;gap:10px;margin-bottom:4px}.wh-cnt b{min-width:20px;text-align:center}
 .wh-m{display:grid;grid-template-columns:1.1fr 1fr;gap:6px}
-#c-ebox.off{opacity:.5}#c-ebox.off input,#c-ebox.off button{pointer-events:none;background:#eef1f4}
+#c-ebox.off,#c-wbox.off{opacity:.5}#c-ebox.off input,#c-ebox.off button,#c-wbox.off input,#c-wbox.off button{pointer-events:none;background:#eef1f4}
 .wh-docs{display:grid;gap:8px;margin-top:8px}.wh-doc{border:1px dashed var(--line);border-radius:10px;padding:8px 10px}
 .wh-doc.miss{border-color:#f59e0b;background:#fffbeb}.wh-doc .hd{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px}
 .wh-doc .th{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.wh-doc .th span{position:relative}
@@ -484,8 +484,11 @@ async function openContractWH(tIn = {}, done) {
         <label class="wh-sw"><input type="checkbox" id="c-self" ${C.selfElec ? 'checked' : ''}><i></i><span><b>ผู้เช่าขอไฟฟ้าจากการไฟฟ้าเอง</b><br><span class="note">ไม่คิดค่าไฟในบิล · ไม่มีช่องจดมิเตอร์ไฟ · ข้อ 8.2 เปลี่ยนเป็นเงื่อนไขโอนมิเตอร์คืนก่อนรับเงินประกัน</span></span></label>
         <div id="c-back" class="wh-back" hidden><b>🔁 รับโอนมิเตอร์ไฟฟ้าคืน</b> <span class="note">— ปิดสวิตช์ในสัญญาที่ผู้เช่าเคยขอไฟฟ้าเอง ต้องกรอกวันที่และเลขมิเตอร์ ณ วันรับโอน · บิลถัดไปคิดค่าไฟจากเลขนี้</span>
           <div class="g2"><div><label class="l">วันที่รับโอน *</label><input class="f-orange" type="date" id="c-backdate" value="${esc(C.elecBack?.date || '')}"></div><div id="c-backrd"></div></div></div>
+        <label class="wh-sw"><input type="checkbox" id="c-selfw" ${C.selfWater ? 'checked' : ''}><i></i><span><b>ผู้เช่าขอน้ำประปาจากการประปาเอง</b><br><span class="note">ไม่คิดค่าน้ำในบิล · ไม่มีช่องจดมิเตอร์น้ำ · ข้อ 8.1 เปลี่ยนเป็นเงื่อนไขโอนมิเตอร์คืนก่อนรับเงินประกัน</span></span></label>
+        <div id="c-backw" class="wh-back" hidden><b>🔁 รับโอนมิเตอร์น้ำประปาคืน</b> <span class="note">— ปิดสวิตช์ในสัญญาที่ผู้เช่าเคยขอน้ำประปาเอง ต้องกรอกวันที่และเลขมิเตอร์ ณ วันรับโอน · บิลถัดไปคิดค่าน้ำจากเลขนี้</span>
+          <div class="g2"><div><label class="l">วันที่รับโอน *</label><input class="f-lblue" type="date" id="c-backwdate" value="${esc(C.waterBack?.date || '')}"></div><div id="c-backwrd"></div></div></div>
         <div class="g2">
-          <div><h5 class="wh-h">💧 น้ำประปา</h5>
+          <div id="c-wbox"><h5 class="wh-h">💧 น้ำประปา</h5>
             <label class="l">จำนวนมิเตอร์น้ำ (มาตร)</label><div class="wh-cnt"><button type="button" class="btn sm" data-cnt="w:-1">−</button><b id="c-nW">1</b><button type="button" class="btn sm" data-cnt="w:1">+</button></div>
             <div id="c-mw"></div>
             ${f('wRate', 'ค่าน้ำ บาท/หน่วย (เฉพาะหน่วยที่เกินขั้นต่ำ)', 'f-blue', num)}${f('wMinUnits', 'ค่าน้ำขั้นต่ำ: 0 ถึง (หน่วย)', 'f-blue', 'inputmode="numeric"')}
@@ -543,6 +546,7 @@ async function openContractWH(tIn = {}, done) {
   };
   let dirty = false;
   // ---- มิเตอร์: จำนวน 1 = ช่องเลขเริ่มต้นช่องเดียว · มากกว่า 1 = ชื่อ + เลขเริ่มต้นทีละตัว ----
+  let wasSelfW = !!(t.contract?.kind === 'wh' && t.contract.selfWater);   // เดิมผู้เช่าขอน้ำประปาเองอยู่
   let wasSelf = !!(t.contract?.kind === 'wh' && t.contract.selfElec);   // สัญญาที่บันทึกไว้ ผู้เช่าขอไฟฟ้าเองอยู่
   const meterRows = k => {
     const n = K.meterCount(C, k), list = K.meterList(C, k), cls = k === 'w' ? 'f-lblue' : 'f-orange', w = k === 'w' ? 'น้ำ' : 'ไฟ';
@@ -557,6 +561,15 @@ async function openContractWH(tIn = {}, done) {
     if (fld === 'start' && i === 0) { C[k === 'w' ? 'meterW' : 'meterE'] = v; return; }
     const key = k + (fld === 'name' ? 'Names' : 'Starts'), arr = [...(C[key] || [])]; arr[i] = v; C[key] = arr;
   };
+  const paintWater = () => {
+    q('#c-wbox').classList.toggle('off', !!C.selfWater);
+    const back = wasSelfW && !C.selfWater; q('#c-backw').hidden = !back;
+    if (back) {
+      if (!C.waterBack) C.waterBack = { date: new Date().toLocaleDateString('sv'), readings: [] };
+      q('#c-backwdate').value = C.waterBack.date || '';
+      q('#c-backwrd').innerHTML = K.meterList(C, 'w').map((m, i) => `<label class="l">เลขมิเตอร์น้ำ${K.meterCount(C, 'w') > 1 ? ` (${esc(m.name)})` : ''} ณ วันรับโอน *</label><input class="f-lblue" data-bkw="${i}" value="${esc(C.waterBack.readings?.[i] ?? '')}" inputmode="numeric">`).join('');
+    }
+  };
   const paintElec = () => {
     q('#c-ebox').classList.toggle('off', !!C.selfElec);
     const back = wasSelf && !C.selfElec; q('#c-back').hidden = !back;
@@ -566,7 +579,7 @@ async function openContractWH(tIn = {}, done) {
       q('#c-backrd').innerHTML = K.meterList(C, 'e').map((m, i) => `<label class="l">เลขมิเตอร์ไฟ${K.meterCount(C, 'e') > 1 ? ` (${esc(m.name)})` : ''} ณ วันรับโอน *</label><input class="f-orange" data-bk="${i}" value="${esc(C.elecBack.readings?.[i] ?? '')}" inputmode="numeric">`).join('');
     }
   };
-  meterRows('w'); meterRows('e'); paintElec();
+  meterRows('w'); meterRows('e'); paintElec(); paintWater();
   // ---- เอกสารผู้เช่า (รูป หรือ PDF แปลงเป็นรูปทีละหน้า) — เก็บจริงตอนกดบันทึก ----
   C.docs = (C.docs || []).map(d => ({ ...d }));
   const newDocs = {}, docCache = {};
@@ -606,12 +619,14 @@ async function openContractWH(tIn = {}, done) {
   q('#c-proxy').onchange = e => { C.proxy = e.target.checked; dirty = true; drawDocs(); calc(); };
   box.querySelectorAll('[data-cnt]').forEach(b => b.onclick = () => {
     const [k, d] = b.dataset.cnt.split(':'), key = k === 'w' ? 'nW' : 'nE';
-    C[key] = Math.min(6, Math.max(1, K.meterCount(C, k) + Number(d))); dirty = true; meterRows(k); if (k === 'e') paintElec(); calc();
+    C[key] = Math.min(6, Math.max(1, K.meterCount(C, k) + Number(d))); dirty = true; meterRows(k); if (k === 'e') paintElec(); else paintWater(); calc();
   });
+  q('#c-selfw').onchange = e => { C.selfWater = e.target.checked; if (C.selfWater) C.waterBack = null; dirty = true; paintWater(); calc(); };
   q('#c-self').onchange = e => { C.selfElec = e.target.checked; if (C.selfElec) C.elecBack = null; dirty = true; paintElec(); calc(); };
   q('#cf').addEventListener('input', e => {
     const d = e.target.dataset;
     if (d.mt) { const [k, i, fld] = d.mt.split(':'); setMt(k, +i, fld, e.target.value); dirty = true; calc(); return; }
+    if (d.bkw != null || e.target.id === 'c-backwdate') { C.waterBack = { date: q('#c-backwdate').value, readings: [...box.querySelectorAll('[data-bkw]')].map(x => x.value) }; dirty = true; return; }
     if (d.bk != null || e.target.id === 'c-backdate') { C.elecBack = { date: q('#c-backdate').value, readings: [...box.querySelectorAll('[data-bk]')].map(x => x.value) }; dirty = true; return; }
     const k = d.k; if (!k) return;
     const before = C[k]; C[k] = e.target.value; dirty = true;
@@ -631,6 +646,10 @@ async function openContractWH(tIn = {}, done) {
     if (isNew && M.tenantOf(C.room)) { q('#c-err').textContent = `คลัง ${C.room} มีผู้เช่าแล้ว กรุณาเลือกคลังอื่น`; return false; }
     if (!C.legacy && C.tenantType !== 'person' && certTooOld(C)) { q('#c-err').textContent = 'หนังสือรับรองบริษัทออกเกิน 6 เดือนก่อนวันทำสัญญา — ขอฉบับใหม่จากผู้เช่า'; inp('certDate')?.focus(); return false; }
     if (C.proxy && !String(C.proxyName || '').trim()) { q('#c-err').textContent = 'กรุณากรอกชื่อผู้รับมอบอำนาจ'; inp('proxyName')?.focus(); return false; }
+    if (wasSelfW && !C.selfWater) {   // รับโอนมิเตอร์น้ำคืน: ต้องมีวันที่และเลขมิเตอร์ครบทุกตัว
+      const rd = C.waterBack?.readings || [];
+      if (!C.waterBack?.date || K.meterList(C, 'w').some((_, i) => String(rd[i] ?? '').trim() === '' || isNaN(rd[i]))) { q('#c-err').textContent = 'กรุณากรอกวันที่รับโอนและเลขมิเตอร์น้ำประปา ณ วันรับโอนให้ครบ'; q('#c-backw').scrollIntoView({ block: 'center' }); return false; }
+    }
     if (wasSelf && !C.selfElec) {   // รับโอนมิเตอร์ไฟคืน: ต้องมีวันที่และเลขมิเตอร์ครบทุกตัว
       const rd = C.elecBack?.readings || [];
       if (!C.elecBack?.date || K.meterList(C, 'e').some((_, i) => String(rd[i] ?? '').trim() === '' || isNaN(rd[i]))) { q('#c-err').textContent = 'กรุณากรอกวันที่รับโอนและเลขมิเตอร์ไฟฟ้า ณ วันรับโอนให้ครบ'; q('#c-back').scrollIntoView({ block: 'center' }); return false; }
@@ -641,10 +660,11 @@ async function openContractWH(tIn = {}, done) {
       signer: String(C.tenantSigner || '').trim(), rent: Number(C.rent) || 0, deposit: K.total(C),
       wRate: C.wRate === '' ? null : Number(C.wRate), eRate: C.eRate === '' ? null : Number(C.eRate),
       // มิเตอร์และไฟฟ้า: ใช้ตอนออกบิล (core/model.js meterSetup)
-      selfElec: !!C.selfElec, meters: { w: K.meterList(C, 'w').map(m => m.name), e: K.meterList(C, 'e').map(m => m.name) },
+      selfWater: !!C.selfWater, selfElec: !!C.selfElec, meters: { w: K.meterList(C, 'w').map(m => m.name), e: K.meterList(C, 'e').map(m => m.name) },
       company: C.tenantType !== 'person' ? C.tenantName.trim() : '',
       docs: WH_DOCS.filter(([, , on]) => on(C)).map(([tag]) => tag).filter(tag => C.docs.some(d => d.tag === tag)),   // เอกสารที่แนบแล้ว (ใช้เตือน "ข้อมูลไม่ครบ")
       docsNeed: WH_DOCS.filter(([, , on]) => on(C)).map(([tag]) => tag),
+      waterBack: C.selfWater ? null : wasSelfW ? (C.waterBack || null) : (rec.waterBack || null),
       elecBack: C.selfElec ? null : wasSelf ? C.elecBack : (rec.elecBack || null),
       contract: { ...C, wNames: K.meterList(C, 'w').map(m => m.name), eNames: K.meterList(C, 'e').map(m => m.name), savedAt: new Date().toISOString() } });
     if (isNew) { rec.active = true; rec.since = C.start || C.date; }
@@ -656,7 +676,7 @@ async function openContractWH(tIn = {}, done) {
       await db.putPhoto({ id: d.id, dataUrl: url, name: `${rec.room}-${C.tenantName.trim()}-${LBL[d.tag] || 'เอกสาร'}-${n}.jpg`, tenantId: rec.id, createdAt: new Date().toISOString() });
       await db.queue({ kind: 'photo', photoId: d.id, folder: 'contract' }); docCache[d.id] = url; delete newDocs[d.id];
     }
-    await db.put('tenants', rec); t = rec; wasSelf = !!C.selfElec;
+    await db.put('tenants', rec); t = rec; wasSelf = !!C.selfElec; wasSelfW = !!C.selfWater; paintElec(); paintWater();
     if (isNew) { isNew = false; q('#c-title').innerHTML = title(); const s = q('#c-room'); if (s) s.disabled = true; toast(`บันทึกผู้เช่าคลัง ${rec.room} แล้ว`); }
     q('#c-err').textContent = ''; dirty = false; return true;
   };
