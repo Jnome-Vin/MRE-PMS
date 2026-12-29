@@ -4,6 +4,7 @@ import * as M from '../core/model.js';
 import { $, esc, fmt, periodLabel, periodOf, thDate, downloadCsv } from '../core/ui.js';
 import { printInFrame } from '../core/printframe.js';
 import { printIncomeSummary } from '../core/incomeReport.js';
+import * as full from '../core/incomeFull.js';
 
 let kind = 'income', period = null, year = null;   // ตั้งค่าตอนเปิดหน้าแรก (ฐานข้อมูลยังไม่พร้อมตอนโหลดไฟล์)
 let from = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10), to = new Date().toISOString().slice(0, 10);
@@ -17,6 +18,7 @@ const KINDS = {
   byMonth: '6. สรุปรายรับแต่ละเดือน ประจำปี',
   meter:   '7. รายงานสรุปน้ำ-ไฟ',
   history: '8. ประวัติการเช่าคลัง (เข้าพัก – ย้ายออก)',
+  ...(full.available() ? { full: '9. ใบสรุปรายรับประจำเดือน (ละเอียด)' } : {}),
 };
 let hRoom = '', hQ = '';
 const issuedBills = () => db.all('bills').filter(b => b.status !== 'draft');
@@ -87,7 +89,7 @@ export default {
   id: 'reports', title: 'รายงาน', icon: '📈',
   render(el, nav) {
     if (!period) { period = M.latestPeriod() || periodOf(); year = +period.slice(0, 4); }
-    const r = build(), p = M.property();
+    const r = kind === 'full' ? { subtitle: '', num: [], head: [], rows: [] } : build(), p = M.property();
     const years = [...new Set(M.periods().map(x => +x.slice(0, 4)))];
     const ctl = kind === 'history'
       ? `<select class="input" id="hroom"><option value="">ทุกคลัง</option>${M.rooms().map(r => `<option ${r.id === hRoom ? 'selected' : ''}>${r.id}</option>`).join('')}</select>
@@ -102,9 +104,10 @@ export default {
       <button class="btn" id="xls">⬇ Excel</button><button class="btn pri" id="pdf">🖨️ พิมพ์ / PDF</button></div></div>
     <div class="toolbar" style="margin-bottom:12px">
       <select class="input" id="kind">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}" ${k === kind ? 'selected' : ''}>${v}</option>`).join('')}</select>${ctl}</div>
-    <div class="card" style="padding:0"><div style="padding:12px 16px"><b>${esc(p.name)}</b> · ${KINDS[kind].replace(/^\d+\.\s*/, '')} · ${r.subtitle}</div>
-      <div class="scroll" style="border:0;border-top:1px solid var(--line);border-radius:0 0 12px 12px">${tableHtml(r)}</div></div>`;
+    ${kind === 'full' ? '<div id="infull"></div>' : `<div class="card" style="padding:0"><div style="padding:12px 16px"><b>${esc(p.name)}</b> · ${KINDS[kind].replace(/^\d+\.\s*/, '')} · ${r.subtitle}</div>
+      <div class="scroll" style="border:0;border-top:1px solid var(--line);border-radius:0 0 12px 12px">${tableHtml(r)}</div></div>`}`;
     const re = () => this.render(el, nav);
+    if (kind === 'full') full.screen(el.querySelector('#infull'), period, re);
     el.querySelector('#kind').onchange = e => { kind = e.target.value; re(); };
     el.querySelector('#per')?.addEventListener('change', e => { period = e.target.value; re(); });
     el.querySelector('#hroom')?.addEventListener('change', e => { hRoom = e.target.value; re(); });
@@ -112,9 +115,10 @@ export default {
     el.querySelector('#year')?.addEventListener('change', e => { year = +e.target.value; re(); });
     el.querySelector('#from')?.addEventListener('change', e => { from = e.target.value; re(); });
     el.querySelector('#to')?.addEventListener('change', e => { to = e.target.value; re(); });
-    el.querySelector('#xls').onclick = () => downloadCsv(`${KINDS[kind].replace(/^\d+\.\s*/, '')}-${r.subtitle}.csv`.replace(/[\\/:*?"<>|]/g, '-'),
+    el.querySelector('#xls').onclick = () => kind === 'full' ? full.excel(period) : downloadCsv(`${KINDS[kind].replace(/^\d+\.\s*/, '')}-${r.subtitle}.csv`.replace(/[\\/:*?"<>|]/g, '-'),
       [[p.name], [KINDS[kind], r.subtitle], [], r.head, ...r.rows, r.foot]);
     el.querySelector('#pdf').onclick = () => {
+      if (kind === 'full') return full.print(period);
       if (kind === 'income') return printIncomeSummary(period);   // ใบสรุปรายได้ A4 หลายแผ่น (core/incomeReport.js)
       printInFrame(`<div class="page" style="font-family:'IBM Plex Sans Thai',sans-serif"><div style="display:flex;justify-content:space-between">
         <div><b style="color:#1b2a6b">${esc(p.name)}</b><br>${KINDS[kind].replace(/^\d+\.\s*/, '')} ${r.subtitle}</div><div>${thDate(new Date().toISOString())}</div></div><br>${tableHtml(r, 'rep')}</div>`);

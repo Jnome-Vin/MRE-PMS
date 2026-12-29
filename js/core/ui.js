@@ -14,7 +14,7 @@ const TH_MON = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','�
 export const periodLabel = (p, short = false) => { const [y, m] = p.split('-').map(Number); return `${(short ? TH_MON : TH_MONTHS)[m - 1]} ${y + 543}`; };
 export const periodOf = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 export const shiftPeriod = (p, n) => { const [y, m] = p.split('-').map(Number); return periodOf(new Date(y, m - 1 + n, 1)); };
-export const thDate = iso => { if (!iso) return '-'; const d = new Date(iso); return isNaN(d) ? iso : d.toLocaleDateString('th-TH', { day: '2-digit', month: 'short', year: 'numeric' }); };
+export const thDate = iso => { if (!iso) return '-'; const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso + 'T00:00' : iso);   /* วันที่ล้วน = วันตามปฏิทิน ไม่เลื่อนตามเขตเวลาของเครื่อง */ return isNaN(d) ? iso : d.toLocaleDateString('th-TH', { day: '2-digit', month: 'short', year: 'numeric' }); };
 
 let toastTimer;
 export function toast(msg, ms = 2600) {
