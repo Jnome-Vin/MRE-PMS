@@ -133,11 +133,21 @@ export async function imageHash(dataUrl) {
   const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(dataUrl));
   return [...new Uint8Array(b)].slice(0, 16).map(x => x.toString(16).padStart(2, '0')).join('');
 }
-// คืนรายการชำระเดิมที่ใช้สลิปเดียวกัน (เลขอ้างอิงหรือรูปเดียวกัน) หรือ null
-export function findDuplicate({ ref, hash }) {
-  const norm = s => String(s || '').replace(/\s+/g, '').toUpperCase();
-  for (const b of db.all('bills')) for (const p of b.payments || []) {
-    if ((ref && norm(p.slipRef) === norm(ref)) || (hash && p.slipHash === hash)) return { bill: b, payment: p };
+// รายการชำระทั้งหมดที่ใช้สลิปเดียวกัน (เลขอ้างอิงหรือรูปเดียวกัน) — ค้นทุกเฟส ไม่ขึ้นกับมุมมองที่เลือก
+export function slipUses({ ref, hash }) {
+  const norm = s => String(s || '').replace(/\s+/g, '').toUpperCase(), out = [];
+  for (const b of db.all('bills', { full: true })) for (const p of b.payments || []) {
+    if ((ref && norm(p.slipRef) === norm(ref)) || (hash && p.slipHash === hash)) out.push({ bill: b, payment: p });
   }
-  return null;
+  return out;
+}
+export const findDuplicate = q => slipUses(q)[0] || null;
+// เงินในสลิปที่รายการนี้ใช้ไป (รวมส่วนที่โอนเกินและต้องคืน)
+export const slipSpent = p => (Number(p.amount) || 0) + (p.overpay && p.overpay.action !== 'other' ? Number(p.overpay.amount) || 0 : 0);
+// บิลสองใบเป็นของผู้เช่ารายเดียวกันหรือไม่: ผู้เช่าคนเดียวกัน หรือชื่อตรงกันและเลขประจำตัวไม่ขัดกัน (1 รายเช่าหลายคลัง = หลายสัญญา)
+export function sameCustomer(a, b) {
+  if (a.tenantId && a.tenantId === b.tenantId) return true;
+  const nm = x => String(x.tenantName || '').replace(/บริษัท|บจก\.?|จำกัด|[\s.()]/g, '').toLowerCase();
+  const id = x => String(db.get('tenants', x.tenantId)?.idNo || '').replace(/\D/g, '');
+  return !!a.tenantId && !!b.tenantId && nm(a).length > 2 && nm(a) === nm(b) && !(id(a) && id(b) && id(a) !== id(b));
 }

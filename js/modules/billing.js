@@ -10,7 +10,7 @@ import { printIncomeSummary } from '../core/incomeReport.js';
 import { esc, fmt, fmt0, toast, openModal, closeModal, confirmBox, periodLabel, periodOf, shiftPeriod, thDate, uid } from '../core/ui.js';
 import * as api from '../core/api.js';
 import { compress, fileToDataUrl, photoThumb } from './tenants.js';
-import { decodeQR, parseSlipQR, parseSlipText, imageHash, findDuplicate, ocrLocal, verifySlip, slipIssues } from '../core/slip.js';
+import { decodeQR, parseSlipQR, parseSlipText, imageHash, findDuplicate, slipUses, slipSpent, sameCustomer, ocrLocal, verifySlip, slipIssues } from '../core/slip.js';
 
 // บิลที่มีการรับชำระซึ่งผลตรวจสลิปไม่ผ่าน (และยังไม่ได้ยืนยัน)
 export const hasSlipIssue = b => (b.payments || []).some(p => p.slipCheck && !p.slipCheck.acknowledged && slipIssues(p.slipCheck.checks).length);
@@ -84,17 +84,28 @@ async function sendLine(list) {
 // ---------- รับชำระเงิน: ช่องทาง ยอด ค่าปรับ รายการอื่น ชำระบางส่วน แนบสลิป / ให้ AI อ่านสลิป ----------
 const METHODS = ['โอนเงิน', 'พร้อมเพย์ / สแกน QR', 'เงินสด', 'เช็ค', M.DEPOSIT_METHOD];
 const METHOD_ICON = { 'โอนเงิน': '🏦', 'พร้อมเพย์ / สแกน QR': '📱', 'เงินสด': '💵', 'เช็ค': '🧾', [M.DEPOSIT_METHOD]: '🔐' };
+// ชื่อบิลที่แสดงเมื่อรับรวมหลายใบ (แอปที่แยกบิลค่าเช่า/น้ำ-ไฟ จะต่อท้ายด้วยชนิดบิล)
+const kindOf = b => M.kindName?.(b) || '';
+const billLabel = b => `คลัง ${b.room}${kindOf(b) ? ' · ' + kindOf(b) : ''}`;
 export async function openPayment(b, done) {
   if (!M.calcBill(b).ready) return toast('ยังจดมิเตอร์ไม่ครบ ออกบิลไม่ได้');
   const c = M.calcBill(b), today = new Date().toISOString().slice(0, 10);
   const lateDays = Math.max(0, Math.floor((new Date(today) - new Date(b.dueDate || M.dueDate(b.period))) / 864e5));
   let extras = [], slip = null, ai = null;
-  const box = openModal(`<h3>💰 รับชำระเงิน — คลัง ${b.room}</h3>
+  // บิลอื่นของผู้เช่ารายเดียวกันที่ออกแล้วและยังค้าง (คลังอื่น / เดือนอื่น / ค่าเช่า ↔ น้ำ-ไฟ) — โอนก้อนเดียวตัดได้หลายใบ
+  const others = db.all('bills', { full: true }).filter(x => x.id !== b.id && x.status === 'issued' && sameCustomer(b, x))
+    .map(x => ({ b: x, bal: M.calcBill(x).balance })).filter(o => o.bal > 0)
+    .sort((x, y) => (y.b.period === b.period) - (x.b.period === b.period) || x.b.period.localeCompare(y.b.period) || String(x.b.room).localeCompare(String(y.b.room), 'th', { numeric: true }));
+  const box = openModal(`<h3>💰 รับชำระเงิน — คลัง ${b.room}${kindOf(b) ? ' · ' + kindOf(b) : ''}</h3>
     <p class="note" style="margin-top:-8px">${esc(b.tenantName)} · บิล${periodLabel(b.period)} · เลขที่ ${esc(b.invoiceNo || '-')}</p>
     <div class="kpis" style="margin-bottom:8px">
       <div class="card kpi"><div class="v" style="font-size:20px">฿${fmt(c.total)}</div><div class="l">ยอดบิล</div></div>
       <div class="card kpi"><div class="v" style="font-size:20px">฿${fmt(c.paid)}</div><div class="l">ชำระแล้ว</div></div>
       <div class="card kpi"><div class="v" style="font-size:20px;color:var(--bad)">฿${fmt(c.balance)}</div><div class="l">ค้างชำระ${lateDays ? ` · เกินกำหนด ${lateDays} วัน` : ''}</div></div></div>
+    ${others.length ? `<div class="card" style="padding:10px 12px;margin-bottom:10px"><b>รับรวมกับบิลอื่นของผู้เช่ารายนี้</b>
+      <div class="note">โอนก้อนเดียวจ่ายหลายคลัง ให้ติ๊กทุกใบที่รวมอยู่ในยอดโอน · ออกใบเสร็จแยกคนละใบ · แสดงเฉพาะบิลที่ออกใบแจ้งหนี้แล้วและยังค้าง</div>
+      <div style="max-height:200px;overflow:auto;margin-top:6px">${others.map((o, i) => `<label style="display:flex;gap:10px;align-items:center;padding:4px 0"><input type="checkbox" data-oth="${i}" style="width:auto">
+        <span style="flex:1"><b>${esc(billLabel(o.b))}</b> <span class="note">${periodLabel(o.b.period, true)} · เลขที่ ${esc(o.b.invoiceNo || '-')}</span></span><b>฿${fmt(o.bal)}</b></label>`).join('')}</div></div>` : ''}
     <form class="form" onsubmit="return false">
       <label>ค่าปรับ</label><input id="py-fine" type="number" min="0" step="10" value="0" placeholder="บาท">
       <label class="full" style="display:flex;justify-content:space-between;align-items:center"><span>รายการอื่น</span><button class="btn sm" type="button" id="py-add">＋ เพิ่มรายการ</button></label>
@@ -111,22 +122,27 @@ export async function openPayment(b, done) {
           <button class="btn" type="button" id="py-ocr" disabled title="ฟรี — ใช้ Google OCR (ต้องเชื่อม Google)">🔍 อ่านซ้ำด้วย Google</button>
           ${M.property().claudeSlip ? '<button class="btn" type="button" id="py-ai" disabled title="แม่นกว่า มีค่าใช้จ่ายต่อสลิป">🤖 Claude อ่าน</button>' : ''}</div>
         <div class="note" id="py-aimsg"></div></div>
+      <div class="full card py-slip" id="py-reuse" style="padding:10px 12px" hidden><b>🔗 สลิปนี้ตัดบิลของผู้เช่ารายนี้ไปแล้วบางส่วน</b><div id="py-uses" class="note"></div>
+        <div class="toolbar" style="margin-top:6px"><span>ยอดโอนทั้งก้อนตามสลิป</span><input class="input" id="py-total" type="number" min="0" step="0.01" placeholder="บาท" style="width:140px;text-align:right"><b id="py-remain"></b></div></div>
       <label>วันที่ชำระ</label><input id="py-date" type="date" value="${today}" max="${today}">
       <label class="req">จำนวนเงินที่รับ</label><input id="py-amt" type="number" min="0" step="0.01">
       <label>เลขอ้างอิง / หมายเหตุ</label><input id="py-ref" placeholder="เช่น เลขที่รายการจากสลิป">
     </form>
     <div class="card" style="margin-top:12px;padding:12px">
       <div class="toolbar" style="justify-content:space-between"><span>ยอดที่ต้องชำระทั้งหมด</span><b id="py-due"></b></div>
-      <div class="toolbar" style="justify-content:space-between;margin-top:4px;font-size:17px"><span id="py-lbl"></span><b id="py-left"></b></div></div>
+      <div class="toolbar" style="justify-content:space-between;margin-top:4px;font-size:17px"><span id="py-lbl"></span><b id="py-left"></b></div>
+      <div class="note" id="py-split" hidden style="margin-top:6px"></div></div>
     <div class="card" id="py-short" style="margin-top:10px;padding:10px 12px" hidden>
       <b style="color:var(--bad)">⚠️ ยอดชำระไม่ครบ — ขาด <span id="py-shortamt"></span></b>
       <div style="margin:6px 0 4px">มีหัก ณ ที่จ่ายหรือไม่?</div>
       <label style="display:block"><input type="radio" name="py-sa" value="wht"> มี — หัก ณ ที่จ่าย</label>
-      <div id="py-whtbox" class="toolbar" style="margin:4px 0 6px 22px" hidden><span>จำนวน</span><input class="input" id="py-wht" type="number" min="0" step="0.01" placeholder="บาท" style="width:130px;text-align:right"><span>บาท</span><span id="py-whtmsg" class="note"></span></div>
+      <div id="py-whtm" style="margin:4px 0 6px 22px" hidden></div>
+      <div id="py-whtbox" class="toolbar" style="margin:4px 0 6px 22px" hidden><span id="py-whtlbl">จำนวน</span><input class="input" id="py-wht" type="number" min="0" step="0.01" placeholder="บาท" style="width:130px;text-align:right"><span>บาท</span><span id="py-whtmsg" class="note"></span></div>
       <label style="display:block"><input type="radio" name="py-sa" value="none"> ไม่มี — บันทึกเป็นชำระบางส่วน และคงยอดค้างไว้</label></div>
     <div class="card" id="py-over" style="margin-top:10px;padding:10px 12px" hidden>
       <b style="color:var(--bad)">⚠️ <span id="py-overlbl"></span> <span id="py-overamt"></span></b>
       <div style="margin:6px 0 4px">จะจัดการยอดที่เกินอย่างไร?</div>
+      <div class="note" id="py-overhint" hidden style="margin-bottom:4px">💡 ผู้เช่ารายนี้ยังมีบิลค้างใบอื่น ถ้าโอนรวมมา ให้ติ๊กเลือกในกรอบ "รับรวมกับบิลอื่น" ด้านบน</div>
       <label style="display:block"><input type="radio" name="py-oa" value="transfer"> โอนเงินคืน</label>
       <label style="display:block"><input type="radio" name="py-oa" value="cash"> คืนเป็นเงินสด</label>
       <label style="display:block"><input type="radio" name="py-oa" value="other"> เป็นค่าใช้จ่ายอื่นๆ ที่จ่ายเพิ่มเข้ามา</label>
@@ -138,8 +154,35 @@ export async function openPayment(b, done) {
       <button class="btn cash" id="py-cashfull" title="รับเงินสดเต็มยอด บันทึก และพิมพ์ใบเสร็จทันที">💵 รับเงินสดเต็มจำนวน</button>
       <button class="btn" id="py-ok">บันทึกรับชำระ</button><button class="btn pri" id="py-print">บันทึก + พิมพ์ใบเสร็จ</button></div>`, { wide: true });
   const $b = s => box.querySelector(s), num = s => Number($b(s).value) || 0;
-  const due = () => Math.round((c.balance + num('#py-fine') + extras.reduce((a, o) => a + (Number(o.amount) || 0), 0)) * 100) / 100;
+  const dueOwn = () => Math.round((c.balance + num('#py-fine') + extras.reduce((a, o) => a + (Number(o.amount) || 0), 0)) * 100) / 100;
   const r2 = n => Math.round(n * 100) / 100;
+  const picked = () => others.filter((o, i) => $b(`[data-oth="${i}"]`).checked);
+  const due = () => r2(dueOwn() + picked().reduce((a, o) => a + o.bal, 0));
+  // รับรวมหลายบิล: หัก ณ ที่จ่ายกรอกแยกแต่ละบิล · เงินตัดใบที่เปิดอยู่ให้ครบก่อน แล้วตัดใบอื่นตามลำดับ (แสดงให้เห็นก่อนบันทึก)
+  const whtOf = id => shortAns === 'wht' ? Number([...box.querySelectorAll('[data-wht]')].find(x => x.dataset.wht === id)?.value) || 0 : 0;
+  const split = cash => [{ b, bal: dueOwn() }, ...picked()].map(o => {
+    const wht = whtOf(o.b.id), need = r2(o.bal - wht), amount = Math.max(0, Math.min(cash, need)); cash = r2(cash - amount);
+    return { b: o.b, wht, amount, left: r2(need - amount), bad: need < 0 };
+  });
+  const drawWht = () => {
+    const old = Object.fromEntries([...box.querySelectorAll('[data-wht]')].map(x => [x.dataset.wht, x.value]));
+    $b('#py-whtm').innerHTML = picked().length ? [b, ...picked().map(o => o.b)].map(x => `<div class="toolbar" style="margin-bottom:4px"><span style="flex:1">${esc(billLabel(x))} <span class="note">${periodLabel(x.period, true)}</span></span>
+      <input class="input" data-wht="${esc(x.id)}" type="number" min="0" step="0.01" value="${esc(old[x.id] || '')}" placeholder="บาท" style="width:130px;text-align:right"></div>`).join('') : '';
+    box.querySelectorAll('[data-wht]').forEach(x => x.oninput = () => { sumWht(); calc(); renderVerify(); });
+    $b('#py-wht').readOnly = !!picked().length; $b('#py-whtlbl').textContent = picked().length ? 'รวม' : 'จำนวน';
+    sumWht();
+  };
+  const sumWht = () => { if (picked().length) $b('#py-wht').value = r2([...box.querySelectorAll('[data-wht]')].reduce((a, x) => a + (Number(x.value) || 0), 0)) || ''; };
+  // สลิปที่ตัดบิลของผู้เช่ารายเดียวกันไปแล้วบางส่วน → ใช้ส่วนที่เหลือได้ ไม่เกินยอดโอนทั้งก้อน
+  let reuse = null;
+  const remain = () => reuse ? r2(num('#py-total') - reuse.used) : 0;
+  const drawReuse = () => {
+    $b('#py-reuse').hidden = !reuse || method === 'เงินสด' || method === M.DEPOSIT_METHOD; if (!reuse) return;
+    $b('#py-uses').innerHTML = reuse.uses.map(u => `• ${esc(billLabel(u.bill))} ${periodLabel(u.bill.period, true)} ฿${fmt(slipSpent(u.payment))} (${esc(u.payment.receiptNo || '-')})`).join('<br>') + `<br>รวมตัดไปแล้ว ฿${fmt(reuse.used)}`;
+    const t = num('#py-total'), l = remain();
+    $b('#py-remain').textContent = !t ? 'กรุณากรอกยอดตามสลิป' : l > 0 ? `เหลือใช้ได้ ฿${fmt(l)}` : 'สลิปนี้ใช้ครบยอดแล้ว';
+    $b('#py-remain').style.color = l > 0 ? 'var(--ok)' : 'var(--bad)';
+  };
   let method = METHODS[0], amtTouched = false, shortAns = '', overAct = '';
   const whtAmt = () => shortAns === 'wht' ? num('#py-wht') : 0;
   const shortBy = () => $b('#py-amt').value === '' ? 0 : Math.max(0, r2(due() - num('#py-amt')));   // ยอดรับน้อยกว่าที่ต้องชำระ
@@ -158,7 +201,13 @@ export async function openPayment(b, done) {
     $b('#py-short').hidden = !short; $b('#py-over').hidden = !over;
     $b('#py-shortamt').textContent = '฿' + fmt(short); $b('#py-overamt').textContent = '฿' + fmt(over);
     $b('#py-overlbl').textContent = viaCash ? 'ยอดรับเกินมา' : 'ยอดโอนเกินมา';
-    $b('#py-whtbox').hidden = shortAns !== 'wht'; $b('#py-oname').hidden = overAct !== 'other';
+    $b('#py-whtbox').hidden = shortAns !== 'wht'; $b('#py-whtm').hidden = shortAns !== 'wht' || !picked().length;
+    $b('#py-overhint').hidden = picked().length === others.length;
+    const sp = picked().length && !empty ? split(Math.min(num('#py-amt'), d)) : null;
+    $b('#py-split').hidden = !sp;
+    if (sp) $b('#py-split').innerHTML = sp.map(s => `<div>• ตัด${esc(billLabel(s.b))} ฿${fmt(s.amount)}${s.wht ? ` + หัก ณ ที่จ่าย ฿${fmt(s.wht)}` : ''}${s.left > 0 ? ` <b style="color:var(--bad)">(ยังค้าง ฿${fmt(s.left)})</b>` : ''}</div>`).join('');
+    drawReuse();
+    $b('#py-oname').hidden = overAct !== 'other';
     $b('#py-whtmsg').textContent = shortAns !== 'wht' || !wht ? '' : left > 0 ? `ยังขาดอีก ฿${fmt(left)}` : left < 0 ? 'มากกว่าส่วนต่าง' : 'พอดีกับส่วนต่าง';
   };
   // ส่วนต่างถูกระบุวิธีจัดการแล้วหรือยัง
@@ -173,6 +222,7 @@ export async function openPayment(b, done) {
   };
   $b('#py-add').onclick = () => { extras.push({ name: '', amount: '' }); drawExtras(); box.querySelector(`[data-x="${extras.length - 1}"][data-k="name"]`).focus(); };
   $b('#py-fine').oninput = calc;
+  box.querySelectorAll('[data-oth]').forEach(x => x.onchange = () => { drawWht(); calc(); renderVerify(); });
   $b('#py-amt').oninput = () => { amtTouched = true; calc(); };
 
   // ช่องทางชำระ: เงินสด → แสดงช่องรับเงินมา/เงินทอน · หักเงินประกัน → แสดงยอดประกันคงเหลือ · ทั้งสองแบบซ่อนส่วนสลิป
@@ -211,6 +261,13 @@ export async function openPayment(b, done) {
     const acked = !!$b('#py-ack')?.checked;   // คงสถานะติ๊กยืนยันไว้เมื่อวาดใหม่
     if (!slipRead) { checks = []; $b('#py-verify').innerHTML = ''; return; }
     checks = verifySlip(slipRead, { amount: num('#py-amt'), date: $b('#py-date').value }, { ...M.payWindow(b), expected: r2(due() - whtAmt()), handled: diffHandled() });
+    if (reuse) {   // ใช้ส่วนที่เหลือของสลิป: เทียบยอดทั้งก้อน และผลรวมที่ตัดทุกบิล แทนการเทียบกับบิลใบเดียว
+      const t = num('#py-total'), sum = r2(reuse.used + num('#py-amt'));
+      checks = [...(slipRead.amount > 0 ? [t === slipRead.amount ? { level: 'ok', key: 'amount', text: `ยอดในสลิป ฿${fmt(slipRead.amount)} ตรงกับยอดโอนทั้งก้อน` }
+        : { level: 'bad', key: 'amount', text: `ยอดในสลิป ฿${fmt(slipRead.amount)} ไม่ตรงกับยอดโอนทั้งก้อนที่กรอก ฿${fmt(t)}` }] : checks.filter(k => k.key === 'amount')),
+        { level: sum > t ? 'bad' : 'ok', key: 'due', text: `ตัดไปแล้ว ฿${fmt(reuse.used)} + ครั้งนี้ ฿${fmt(num('#py-amt'))} = ฿${fmt(sum)} จากยอดโอน ฿${fmt(t)}${t > sum ? ` (เหลือ ฿${fmt(r2(t - sum))})` : ''}` },
+        ...checks.filter(k => !['amount', 'due'].includes(k.key))];
+    }
     const bad = slipIssues(checks).length;
     $b('#py-verify').innerHTML = `<div class="card" style="margin-top:10px;padding:10px 12px"><b>ผลตรวจสลิป</b>${verifyHtml(checks)}
       ${bad ? `<label style="display:flex;gap:8px;align-items:center;margin-top:6px;color:var(--bad)"><input type="checkbox" id="py-ack" ${acked ? 'checked' : ''}> ตรวจสอบแล้ว ยืนยันบันทึกแม้ผลตรวจไม่ผ่าน</label>` : ''}</div>`;
@@ -220,10 +277,19 @@ export async function openPayment(b, done) {
   box.querySelectorAll('[name="py-sa"]').forEach(x => x.onchange = () => { shortAns = x.value; calc(); renderVerify(); if (shortAns === 'wht') $b('#py-wht').focus(); });
   box.querySelectorAll('[name="py-oa"]').forEach(x => x.onchange = () => { overAct = x.value; calc(); renderVerify(); });
   const showDup = () => dup && msg(`⛔ <b>สลิปนี้เคยใช้แล้ว</b> — คลัง ${dup.bill.room} บิล${periodLabel(dup.bill.period, true)} รับเมื่อ ${thDate(dup.payment.date)} ฿${fmt(dup.payment.amount)} (${esc(dup.payment.receiptNo || '')})`);
+  // ค้นว่าสลิปนี้เคยใช้หรือไม่: ผู้เช่ารายเดียวกันแต่คนละบิล → ใช้ส่วนที่เหลือได้ · กรณีอื่น → สลิปซ้ำ
+  const checkDup = () => {
+    const uses = slipUses({ ref: slipRef, hash: slipHash }), ok = uses.length && uses.every(u => u.bill.id !== b.id && sameCustomer(b, u.bill));
+    dup = ok ? null : uses[0] || null;
+    reuse = ok ? { uses, used: r2(uses.reduce((a, u) => a + slipSpent(u.payment), 0)) } : null;
+    drawReuse();
+  };
+  $b('#py-total').oninput = () => { const l = remain(); $b('#py-amt').value = l > 0 ? l : ''; amtTouched = true; calc(); renderVerify(); };
   const applyRead = (r, source) => {
-    if (r.amount > 0) { $b('#py-amt').value = r.amount; amtTouched = true; }
+    if (r.reference && !slipRef) { slipRef = r.reference; checkDup(); }
+    if (r.amount > 0 && reuse) { $b('#py-total').value = r.amount; $b('#py-amt').value = remain() > 0 ? remain() : ''; amtTouched = true; }
+    else if (r.amount > 0) { $b('#py-amt').value = r.amount; amtTouched = true; }
     if (/^\d{4}-\d{2}-\d{2}$/.test(r.date)) $b('#py-date').value = r.date;
-    if (r.reference && !slipRef) { slipRef = r.reference; dup = findDuplicate({ ref: slipRef }); }
     $b('#py-ref').value = [slipRef || r.reference, r.from_bank && 'จาก ' + r.from_bank].filter(Boolean).join(' · ');
     setMethod('โอนเงิน'); calc();
     slipRead = { amount: r.amount, date: r.date, time: r.time, ref: r.reference, source };
@@ -233,7 +299,7 @@ export async function openPayment(b, done) {
   };
   const onSlip = async e => {
     const f = e.target.files[0]; if (!f) return;
-    slip = await compress(await fileToDataUrl(f), 1600); ai = null; slipRef = ''; dup = null; slipRead = null; renderVerify();
+    slip = await compress(await fileToDataUrl(f), 1600); ai = null; slipRef = ''; slipHash = ''; dup = null; reuse = null; slipRead = null; $b('#py-total').value = ''; renderVerify();
     $b('#py-amt').value = ''; amtTouched = true; calc();   // แนบสลิปแล้วล้างยอดที่เติมไว้ ห้ามถือว่ายอดบิลคือยอดในสลิป
     $b('#py-slipview').innerHTML = `<img class="thumb" style="margin:0 auto;max-height:260px;width:auto" src="${slip}" alt="สลิป">`;
     $b('#py-ocr').disabled = false; if ($b('#py-ai')) $b('#py-ai').disabled = false;
@@ -242,9 +308,9 @@ export async function openPayment(b, done) {
     let qr = null;
     try { qr = parseSlipQR(await decodeQR(slip)); } catch {}
     if (qr) { slipRef = qr.ref; $b('#py-ref').value = `${qr.ref} · จาก ${qr.bank}`; setMethod('โอนเงิน'); }
-    dup = findDuplicate({ ref: slipRef, hash: slipHash });
+    checkDup();
     if (dup) return showDup();
-    const qrTxt = qr ? `QR สลิป: ธนาคาร${esc(qr.bank)} · เลขอ้างอิง ${esc(qr.ref)} · ยังไม่เคยใช้` : 'ไม่พบ QR ของสลิป';
+    const qrTxt = qr ? `QR สลิป: ธนาคาร${esc(qr.bank)} · เลขอ้างอิง ${esc(qr.ref)} · ${reuse ? 'ใช้ตัดบิลไปแล้วบางส่วน' : 'ยังไม่เคยใช้'}` : 'ไม่พบ QR ของสลิป';
     // อ่านยอด/วันที่ในเครื่อง (ฟรี) ทันที
     msg(`${qrTxt}<br>🔍 กำลังอ่านยอดและวันที่จากสลิป…`);
     try {
@@ -277,7 +343,9 @@ export async function openPayment(b, done) {
   });
   $b('#py-x').onclick = closeModal;
 
+  let busy = false;
   const commit = async print => {
+    if (busy) return;
     const amt = num('#py-amt');
     if (!(amt > 0)) return $b('#py-err').textContent = 'กรุณาใส่จำนวนเงินที่รับ';
     const dueNow = due(), short = shortBy(), over = overBy(), wht = whtAmt();
@@ -288,35 +356,72 @@ export async function openPayment(b, done) {
     if (over && overAct === 'other' && !$b('#py-oname').value.trim()) return $b('#py-err').textContent = 'กรุณาใส่ชื่อค่าใช้จ่ายอื่นๆ';
     if (extras.some(o => (Number(o.amount) || 0) && !o.name.trim())) return $b('#py-err').textContent = 'กรุณาใส่ชื่อรายการอื่นให้ครบ';
     if (method === M.DEPOSIT_METHOD && amt > depLeft) return $b('#py-err').textContent = `เงินประกันคงเหลือไม่พอ (ใช้ได้ ฿${fmt(depLeft)})`;
-    if (slip && (dup = findDuplicate({ ref: slipRef, hash: slipHash }))) { showDup(); return $b('#py-err').textContent = 'สลิปนี้เคยใช้รับชำระแล้ว บันทึกซ้ำไม่ได้'; }
+    if (slip) checkDup();
+    if (slip && dup) { showDup(); return $b('#py-err').textContent = 'สลิปนี้เคยใช้รับชำระแล้ว บันทึกซ้ำไม่ได้'; }
+    if (reuse) {
+      if (!(num('#py-total') > 0)) return $b('#py-err').textContent = 'กรุณากรอกยอดโอนทั้งก้อนตามสลิป';
+      if (!(remain() > 0)) return $b('#py-err').textContent = `สลิปนี้ใช้ตัดบิลครบยอด ฿${fmt(num('#py-total'))} แล้ว`;
+      if (amt > remain()) return $b('#py-err').textContent = `สลิปนี้เหลือใช้ได้ ฿${fmt(remain())} — จำนวนเงินที่รับมากกว่ายอดที่เหลือ`;
+    }
     renderVerify();
     if (slipIssues(checks).length && !$b('#py-ack')?.checked) return $b('#py-err').textContent = 'ผลตรวจสลิปไม่ผ่าน — ตรวจสอบยอด/วันที่ หรือติ๊กยืนยันก่อนบันทึก';
+    // รับรวมหลายบิล: ตรวจว่าทุกใบได้รับเงิน และไม่มีเครื่องอื่นรับชำระไปก่อนระหว่างเปิดหน้านี้
+    const refund = over && overAct !== 'other', sel = picked(), sp = sel.length ? split(Math.min(amt, dueNow)) : null;
+    if ((db.get('bills', b.id)?.payments || []).length !== (b.payments || []).length) return $b('#py-err').textContent = 'บิลนี้มีการรับชำระเพิ่มจากที่อื่น กรุณาปิดหน้านี้แล้วเปิดใหม่';
+    const moved = sel.find(o => { const x = db.get('bills', o.b.id); return !x || x.status !== 'issued' || M.calcBill(x).balance !== o.bal; });
+    if (moved) return $b('#py-err').textContent = `บิล${billLabel(moved.b)} มีการเปลี่ยนแปลง กรุณาปิดหน้านี้แล้วเปิดใหม่`;
+    if (sp?.some(s => s.bad)) return $b('#py-err').textContent = `หัก ณ ที่จ่ายมากกว่ายอดบิล${billLabel(sp.find(s => s.bad).b)}`;
+    const none = sp?.find(s => !(s.amount > 0));
+    if (none) return $b('#py-err').textContent = `ยอดที่รับไม่พอตัดบิล${billLabel(none.b)} — เอาเครื่องหมายหน้าบิลนี้ออก`;
+    if (sp && method === M.DEPOSIT_METHOD && sel.some(o => o.b.tenantId !== b.tenantId)) return $b('#py-err').textContent = 'เงินประกันแยกตามสัญญา — กรุณาหักเงินประกันทีละคลัง';
+    busy = true;
+    try {
     let nb = await issue(b);
     const add = [];
     if (num('#py-fine') > 0) add.push({ name: lateDays ? `ค่าปรับชำระล่าช้า (${lateDays} วัน)` : 'ค่าปรับ', qty: 1, price: num('#py-fine'), amount: num('#py-fine') });
     for (const o of extras) if (Number(o.amount)) add.push({ name: o.name.trim(), qty: 1, price: Number(o.amount), amount: Number(o.amount) });
     if (over && overAct === 'other') add.push({ name: $b('#py-oname').value.trim(), qty: 1, price: over, amount: over });
-    let slipId = '';
-    if (slip) {
+    let slipId = reuse?.uses.find(u => u.payment.slipId)?.payment.slipId || '';   // สลิปใบเดิม ใช้รูปที่เก็บไว้แล้ว
+    if (slip && !slipId) {
       slipId = uid('slip-');
       await db.putPhoto({ id: slipId, dataUrl: slip, name: `สลิป-${b.room}-${b.period}-${$b('#py-date').value}.jpg`, billId: b.id, createdAt: new Date().toISOString() });
       await db.queue({ kind: 'photo', photoId: slipId, folder: 'slip' });
     }
     // amount = ยอดที่ตัดบิล · ถ้าต้องคืนยอดเกิน เก็บยอดรับจริงใน received และวิธีจัดการใน overpay
-    const refund = over && overAct !== 'other';
+    const nos = [], newNo = x => { let n = M.nextInvoiceNo(x.period, M.receiptPrefix?.(x) || 'R'); while (nos.includes(n)) n = n.replace(/\d+$/, d => +d + 1); nos.push(n); return n; };
     const pay = { date: $b('#py-date').value, amount: refund ? dueNow : amt, method, ref: $b('#py-ref').value.trim(), slipId, slipRef, slipHash, aiRead: !!ai,
       slipRead: slipRead || null, slipCheck: checks.length ? { at: new Date().toISOString(), checks, acknowledged: !!$b('#py-ack')?.checked } : null,
-      by: auth.current().email, receiptNo: M.nextInvoiceNo(b.period, 'R') };
+      by: auth.current().email, receiptNo: newNo(b) };
     if (wht) pay.wht = wht;
     if (short && shortAns === 'none') pay.shortfall = short;
+    // แต่ละใบเก็บยอดที่ตัดของตัวเอง และอ้างถึงกันใน combined (total = ยอดที่รับจริงทั้งก้อน)
+    let restPays = [];
+    if (sp) {
+      const [own, ...rest] = sp, put = (p, s) => { delete p.wht; delete p.shortfall; if (s.wht) p.wht = s.wht; if (s.left > 0) p.shortfall = s.left; return p; };
+      restPays = rest.map(s => ({ id: s.b.id, pay: put({ ...pay, amount: s.amount, slipCheck: null, receiptNo: newNo(s.b) }, s) }));
+      put(pay, own).amount = r2(own.amount + (over && !refund ? over : 0));   // ยอดเกินที่เป็นค่าใช้จ่ายอื่น เพิ่มในใบที่เปิดอยู่
+    }
+    if (sp || reuse) {
+      const total = reuse ? num('#py-total') : amt;
+      const parts = [...(reuse?.uses || []).map(u => ({ billId: u.bill.id, room: u.bill.room, receiptNo: u.payment.receiptNo || '', amount: u.payment.amount })),
+        { billId: b.id, room: b.room, receiptNo: pay.receiptNo, amount: pay.amount }, ...restPays.map(x => ({ billId: x.id, room: db.get('bills', x.id).room, receiptNo: x.pay.receiptNo, amount: x.pay.amount }))];
+      for (const p of [pay, ...restPays.map(x => x.pay)]) p.combined = { total, parts };
+    }
     if (refund) pay.received = amt;
     if (over) pay.overpay = { amount: over, action: overAct, name: $b('#py-oname').value.trim(), note: $b('#py-onote').value.trim() };
     const items = [...(nb.items || []), ...add], payments = [...(nb.payments || []), pay], cc = M.calcBill({ ...nb, items, payments });
     nb = await save({ ...nb, items, payments, status: cc.balance <= 0 ? 'paid' : 'issued', paidAt: cc.balance <= 0 ? pay.date : '' });
+    const more = [];
+    for (const x of restPays) {
+      const cur = db.get('bills', x.id), ps = [...(cur.payments || []), x.pay], c2 = M.calcBill({ ...cur, payments: ps });
+      more.push(await save({ ...cur, payments: ps, status: c2.balance <= 0 ? 'paid' : 'issued', paidAt: c2.balance <= 0 ? x.pay.date : '' }));
+    }
     closeModal();
-    toast(cc.balance <= 0 ? `คลัง ${b.room} ชำระครบแล้ว` : `รับชำระบางส่วน — คงค้าง ฿${fmt(cc.balance)}`, 3500);
-    if (print) printDocs([nb], { type: 'receipt', payment: pay });
+    if (more.length) { const l = r2([nb, ...more].reduce((a, x) => a + Math.max(0, M.calcBill(x).balance), 0)); toast(l <= 0 ? `ชำระครบทั้ง ${more.length + 1} บิลแล้ว` : `รับชำระ ${more.length + 1} บิลแล้ว — คงค้างรวม ฿${fmt(l)}`, 3500); }
+    else toast(cc.balance <= 0 ? `คลัง ${b.room}${kindOf(b) ? ' ' + kindOf(b) : ''} ชำระครบแล้ว` : `รับชำระบางส่วน — คงค้าง ฿${fmt(cc.balance)}`, 3500);
+    if (print) printDocs([nb, ...more], x => ({ type: 'receipt', payment: x === nb ? pay : restPays.find(y => y.id === x.id).pay }));
     done?.(nb);
+    } finally { busy = false; }
   };
   $b('#py-ok').onclick = () => commit(false);
   $b('#py-print').onclick = () => commit(true);
@@ -327,11 +432,18 @@ export async function openPayment(b, done) {
 // ---------- รายละเอียดการชำระ: ดูการโอน/สลิป · แก้ไข · ลบ · พิมพ์ใบเสร็จ ----------
 const OVER_TXT = { transfer: 'โอนเงินคืน', cash: 'คืนเป็นเงินสด', other: 'ค่าใช้จ่ายอื่นๆ ที่จ่ายเพิ่ม' };
 // ตรวจสลิปย้อนหลัง: เทียบกับยอดรับจริง และหักภาษีหัก ณ ที่จ่ายออกจากยอดที่ต้องโอน
-const slipArgs = (b, p, amount = p.received ?? p.amount) => [{ amount, date: p.date },
-  { ...M.payWindow(b, p), expected: M.payWindow(b, p).balance - (Number(p.wht) || 0), handled: !!(p.wht || p.shortfall || p.overpay) }];
+// สลิปเดียวตัดหลายบิล: เทียบยอดในสลิปกับผลรวมที่ตัดทุกบิล
+const matesOf = p => slipUses({ ref: p.slipRef, hash: p.slipHash }).filter(u => u.payment.receiptNo !== p.receiptNo);
+const allSpent = p => Math.round((slipSpent(p) + matesOf(p).reduce((a, u) => a + slipSpent(u.payment), 0)) * 100) / 100;
+const isShared = p => !!p.combined || matesOf(p).length > 0;
+// ใบเสร็จใบอื่นที่รับรวมกัน: จากสลิปเดียวกัน หรือที่บันทึกไว้ตอนรับรวม (เช่น เงินสด)
+const sharedRows = p => { const m = matesOf(p); return m.length ? m.map(u => `${billLabel(u.bill)} ฿${fmt(u.payment.amount)} (${u.payment.receiptNo || '-'})`)
+  : (p.combined?.parts || []).filter(x => x.receiptNo !== p.receiptNo).map(x => `คลัง ${x.room} ฿${fmt(x.amount)} (${x.receiptNo || '-'})`).concat(p.combined?.receiptNo ? [`ใบเสร็จ ${p.combined.receiptNo}`] : []); };
+const slipArgs = (b, p, amount = isShared(p) ? allSpent(p) : p.received ?? p.amount) => [{ amount, date: p.date },
+  { ...M.payWindow(b, p), expected: isShared(p) ? 0 : M.payWindow(b, p).balance - (Number(p.wht) || 0), handled: !!(p.wht || p.shortfall || p.overpay) }];
 export function openPaymentDetail(b, done) {
   const c = M.calcBill(b), pays = b.payments || [];
-  const box = openModal(`<h3>🧾 การชำระเงิน — คลัง ${b.room}</h3>
+  const box = openModal(`<h3>🧾 การชำระเงิน — คลัง ${b.room}${kindOf(b) ? ' · ' + kindOf(b) : ''}</h3>
     <p class="note" style="margin-top:-8px">${esc(b.tenantName)} · บิล${periodLabel(b.period)} · เลขที่ ${esc(b.invoiceNo || '-')} ·
       <span class="pill ${M.BILL_TXT[M.billState(b)][1]}">${M.BILL_TXT[M.billState(b)][0]}</span></p>
     <div class="kpis" style="margin-bottom:8px">
@@ -346,6 +458,7 @@ export function openPaymentDetail(b, done) {
           <dt>จำนวนเงิน</dt><dd><b>฿${fmt(p.amount)}</b></dd>
           ${p.wht ? `<dt>หัก ณ ที่จ่าย</dt><dd>฿${fmt(p.wht)}</dd>` : ''}
           ${p.overpay ? `<dt>ยอดเกินมา</dt><dd style="color:var(--bad)">฿${fmt(p.overpay.amount)} — ${esc(OVER_TXT[p.overpay.action] || '')}${p.overpay.name ? ': ' + esc(p.overpay.name) : ''}${p.overpay.note ? ' · ' + esc(p.overpay.note) : ''}</dd>` : ''}
+          ${isShared(p) ? `<dt>รับรวมหลายบิล</dt><dd>${p.combined?.total ? `ยอดรับทั้งก้อน ฿${fmt(p.combined.total)}<br>` : ''}ใบอื่น: ${sharedRows(p).map(esc).join('<br>') || '-'}</dd>` : ''}
           <dt>ช่องทาง</dt><dd>${METHOD_ICON[p.method] || ''} ${esc(p.method || p.note || '-')}</dd>
           <dt>เลขอ้างอิง</dt><dd>${esc(p.ref || p.slipRef || '-')}</dd>
           <dt>บันทึกโดย</dt><dd class="note">${esc(p.by || (b.legacy ? 'นำเข้าจากโปรแกรมเดิม' : '-'))}${p.aiRead ? ' · อ่านสลิปด้วย AI' : ''}${p.editedBy ? ` · แก้ไขโดย ${esc(p.editedBy)}` : ''}</dd>
@@ -355,7 +468,7 @@ export function openPaymentDetail(b, done) {
         <div style="width:200px;text-align:center" data-slip="${esc(p.slipId || '')}">${p.slipId ? '<span class="note">กำลังโหลดสลิป…</span>' : '<span class="note">ไม่มีสลิป</span>'}</div>
       </div>
       <div class="acts" style="margin-top:8px">${p.slipId ? `<button class="btn sm pri" data-verify="${i}">🔍 ตรวจสลิป</button>` : ''}
-        ${p.slipRead?.amount > 0 && p.slipRead.amount !== (p.received ?? p.amount) ?`<button class="btn sm" data-useslip="${i}">ใช้ยอดตามสลิป ฿${fmt(p.slipRead.amount)}</button>` : ''}
+        ${!isShared(p) && p.slipRead?.amount > 0 && p.slipRead.amount !== (p.received ?? p.amount) ?`<button class="btn sm" data-useslip="${i}">ใช้ยอดตามสลิป ฿${fmt(p.slipRead.amount)}</button>` : ''}
         <button class="btn sm" data-edit="${i}">✏️ แก้ไข</button><button class="btn sm" data-rc="${i}">🖨️ พิมพ์ใบเสร็จ</button>
         ${auth.can('data.delete') ? `<button class="btn sm danger" data-del="${i}">ลบรายการนี้</button>` : ''}</div>
       <div data-form="${i}"></div></div>`).join('') || '<p class="note">ยังไม่มีการชำระ</p>'}
@@ -397,7 +510,7 @@ export function openPaymentDetail(b, done) {
   });
   box.querySelectorAll('[data-del]').forEach(x => x.onclick = async () => {
     const p = pays[+x.dataset.del];
-    if (!await confirmBox(`ลบรายการชำระ ฿${fmt(p.amount)} (${p.receiptNo || '-'}) ของคลัง ${b.room}?`, 'ลบ')) return openPaymentDetail(b, done);
+    if (!await confirmBox(`ลบรายการชำระ ฿${fmt(p.amount)} (${p.receiptNo || '-'}) ของคลัง ${b.room}?${isShared(p) ? ` รายการนี้รับรวมกับ ${sharedRows(p).join(', ')} ซึ่งจะไม่ถูกลบ ถ้าต้องการให้ลบที่บิลนั้นด้วย` : ''}`, 'ลบ')) return openPaymentDetail(b, done);
     savePays(pays.filter((_, i) => i !== +x.dataset.del), 'ลบรายการชำระแล้ว');
   });
   box.querySelectorAll('[data-edit]').forEach(x => x.onclick = () => {
@@ -421,11 +534,13 @@ export function openPaymentDetail(b, done) {
         if (Number(v('amount')) > left) return toast(`เงินประกันคงเหลือไม่พอ (ใช้ได้ ฿${fmt(left)})`, 4000);
       }
       const np = { ...p, date: v('date'), amount: Number(v('amount')), method: v('method'), ref: v('ref').trim(), editedBy: auth.current().email, editedAt: new Date().toISOString() };
+      if (np.amount > p.amount && !newSlip && matesOf(p).length && p.combined?.total && allSpent(p) - slipSpent(p) + np.amount > p.combined.total + 0.001) return toast(`รวมทุกบิลเกินยอดโอนในสลิป ฿${fmt(p.combined.total)}`, 4000);
+      if (newSlip) delete np.combined;
       if (np.amount !== p.amount) { delete np.received; delete np.overpay; }   // แก้ยอดแล้ว ข้อมูลยอดเกินเดิมไม่ใช้อีก
       if (newSlip) {
         const hash = await imageHash(newSlip), d = findDuplicate({ hash });
         if (d && d.payment !== p) return toast(`สลิปนี้เคยใช้แล้วที่คลัง ${d.bill.room} (${d.payment.receiptNo || ''})`, 4000);
-        np.slipId = uid('slip-'); np.slipHash = hash;
+        np.slipId = uid('slip-'); np.slipHash = hash; np.slipRef = ''; np.slipRead = null; np.slipCheck = null;   // สลิปใหม่ ไม่ใช้ผลอ่านของใบเดิม
         await db.putPhoto({ id: np.slipId, dataUrl: newSlip, name: `สลิป-${b.room}-${b.period}-${np.date}.jpg`, billId: b.id, createdAt: new Date().toISOString() });
         await db.queue({ kind: 'photo', photoId: np.slipId, folder: 'slip' });
       }
