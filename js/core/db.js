@@ -114,7 +114,7 @@ export async function getPhoto(id) { return id ? req(tx('photos').get(id)) : nul
 export async function queue(entry) {
   // รวมรายการ put ซ้ำของ record เดียวกันไว้รายการเดียว · บิลที่รอส่ง LINE อยู่แล้วไม่ส่งซ้ำ (กันโควตาข้อความหมด)
   if (entry.kind === 'put' || entry.kind === 'line') {
-    const dup = (await outbox()).find(e => e.kind === entry.kind && (entry.kind === 'put' ? e.col === entry.col && e.id === entry.id : e.billId === entry.billId));
+    const dup = (await outbox()).find(e => e.kind === entry.kind && (entry.kind === 'put' ? e.col === entry.col && e.id === entry.id : e.billId === entry.billId && (e.receiptNo || '') === (entry.receiptNo || '')));
     if (dup) return;
   }
   await req(tx('outbox', 'readwrite').add({ ...entry, at: new Date().toISOString(), by: actor }));

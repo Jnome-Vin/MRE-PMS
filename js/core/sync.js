@@ -83,6 +83,22 @@ export async function run() {
       // ส่งหน้าบิลที่แอปสร้าง (หน้าตาเดียวกับที่พิมพ์) ให้ server ทำ PDF + การ์ด LINE
       const lang = M.langOf(b), c = M.calcBill(b);
       let pdf = '';
+      // ใบเสร็จรับเงิน: อ้างด้วยเลขที่ใบเสร็จ (1 บิลรับชำระได้หลายครั้ง) · ถ้าลบรายการชำระไปแล้วไม่ต้องส่ง
+      if (e.receiptNo) {
+        const pay = (b.payments || []).find(p => p.receiptNo === e.receiptNo);
+        if (!pay) { await db.unqueue(e.seq); continue; }
+        const opts = { lang, type: 'receipt', payment: pay }, en = lang === 'en', wht = Number(pay.wht) || 0;
+        try { pdf = await docs.docPdf(b, opts); } catch (x) { console.warn('สร้าง PDF ในเครื่องไม่ได้ ใช้ PDF จาก server แทน', x); }
+        const r = await api.call('sendBill', { billId: b.id, html: await docs.docPage(b, opts), pdf, lang,
+          card: { type: 'receipt', title: [M.property()[en ? 'nameEn' : 'name'] || M.property().name, en ? 'RECEIPT' : 'ใบเสร็จรับเงิน'].filter(Boolean).join(' · '),
+            room: b.room, period: b.period, invoiceNo: pay.receiptNo, date: pay.date, dueDate: b.dueDate, total: Number(pay.amount) || 0, balance: Math.max(0, c.balance),
+            lines: [...M.billLines(b, lang).map(l => ({ label: [l.label, l.sub].filter(Boolean).join(' '), amount: l.amount })),
+              ...(c.total !== pay.amount ? [{ label: en ? 'Bill total' : 'รวมเงินตามบิล', amount: c.total }] : []), ...(wht ? [{ label: en ? 'Withholding tax' : 'หัก ณ ที่จ่าย', amount: -wht }] : [])] } });
+        const cur = db.get('bills', b.id);
+        if (cur) await db.put('bills', { ...cur, payments: (cur.payments || []).map(p => p.receiptNo === e.receiptNo ? { ...p, rcptLine: r.sent ? 'sent' : 'no-link', rcptLineAt: r.sent ? new Date().toISOString() : '' } : p) });
+        await db.unqueue(e.seq);
+        continue;
+      }
       try { pdf = await docs.docPdf(b, { lang }); } catch (e) { console.warn('สร้าง PDF ในเครื่องไม่ได้ ใช้ PDF จาก server แทน', e); }
       const r = await api.call('sendBill', { billId: b.id, html: await docs.docPage(b, { lang }), pdf, lang,
         card: { title: M.property()[lang === 'en' ? 'nameEn' : 'name'] || M.property().name, room: b.room, period: b.period, invoiceNo: b.invoiceNo,

@@ -81,6 +81,18 @@ async function sendLine(list) {
   return true;
 }
 
+// ส่งใบเสร็จรับเงินของการชำระ 1 รายการเข้า LINE
+const RCPT_TXT = { queued: '⏳ รอส่งใบเสร็จ', sent: '✅ ส่งใบเสร็จแล้ว', 'no-link': '⚠️ ยังไม่ผูก LINE' };
+async function sendReceipt(b, p) {
+  if (!isServerMode()) { toast('ต้องเชื่อม Google และตั้งค่า LINE OA ก่อน (เมนูตั้งค่า)', 4000); return false; }
+  const cur = db.get('bills', b.id);
+  if (!p.receiptNo || !(cur?.payments || []).some(q => q.receiptNo === p.receiptNo)) { toast('ไม่พบรายการชำระนี้ กรุณาปิดแล้วเปิดใหม่', 4000); return false; }
+  await save({ ...cur, payments: cur.payments.map(q => q.receiptNo === p.receiptNo ? { ...q, rcptLine: 'queued' } : q) });
+  await db.queue({ kind: 'line', billId: b.id, receiptNo: p.receiptNo });
+  toast(navigator.onLine ? `กำลังส่งใบเสร็จ ${p.receiptNo} เข้า LINE…` : `บันทึกแล้ว — จะส่งใบเสร็จ ${p.receiptNo} เมื่อมีอินเทอร์เน็ต`, 3500);
+  return true;
+}
+
 // ---------- รับชำระเงิน: ช่องทาง ยอด ค่าปรับ รายการอื่น ชำระบางส่วน แนบสลิป / ให้ AI อ่านสลิป ----------
 const METHODS = ['โอนเงิน', 'พร้อมเพย์ / สแกน QR', 'เงินสด', 'เช็ค', M.DEPOSIT_METHOD];
 const METHOD_ICON = { 'โอนเงิน': '🏦', 'พร้อมเพย์ / สแกน QR': '📱', 'เงินสด': '💵', 'เช็ค': '🧾', [M.DEPOSIT_METHOD]: '🔐' };
@@ -470,6 +482,7 @@ export function openPaymentDetail(b, done) {
       <div class="acts" style="margin-top:8px">${p.slipId ? `<button class="btn sm pri" data-verify="${i}">🔍 ตรวจสลิป</button>` : ''}
         ${!isShared(p) && p.slipRead?.amount > 0 && p.slipRead.amount !== (p.received ?? p.amount) ?`<button class="btn sm" data-useslip="${i}">ใช้ยอดตามสลิป ฿${fmt(p.slipRead.amount)}</button>` : ''}
         <button class="btn sm" data-edit="${i}">✏️ แก้ไข</button><button class="btn sm" data-rc="${i}">🖨️ พิมพ์ใบเสร็จ</button>
+        ${p.receiptNo ? `<button class="btn sm line" data-rcline="${i}">ส่งใบเสร็จ LINE</button> <span class="note">${RCPT_TXT[p.rcptLine] || ''}</span>` : ''}
         ${auth.can('data.delete') ? `<button class="btn sm danger" data-del="${i}">ลบรายการนี้</button>` : ''}</div>
       <div data-form="${i}"></div></div>`).join('') || '<p class="note">ยังไม่มีการชำระ</p>'}
     <div class="form-acts">${c.balance > 0 && b.status !== 'draft' ? '<button class="btn pri" id="pd-more">💰 รับชำระเพิ่ม</button>' : ''}<button class="btn" id="pd-x">ปิด</button></div>`, { wide: true });
@@ -478,6 +491,8 @@ export function openPaymentDetail(b, done) {
   // รูปสลิป (ในเครื่อง หรือดึงจาก Google Drive)
   box.querySelectorAll('[data-slip]').forEach(async el => { if (el.dataset.slip) el.innerHTML = await photoThumb(el.dataset.slip); });
   box.querySelectorAll('[data-rc]').forEach(x => x.onclick = () => printDocs([b], { type: 'receipt', payment: pays[+x.dataset.rc] }));
+
+  box.querySelectorAll('[data-rcline]').forEach(x => x.onclick = async () => { if (await sendReceipt(b, pays[+x.dataset.rcline])) { closeModal(); done?.(db.get('bills', b.id)); } });
 
   const savePays = async (payments, msg) => {
     const cc = M.calcBill({ ...b, payments }), last = [...payments].sort((a, z) => String(z.date).localeCompare(String(a.date)))[0];
@@ -552,10 +567,11 @@ export function openPaymentDetail(b, done) {
 // ---------- หน้าต่างบิล: ดู / แก้ค่าบริการอื่น / รับชำระ / พิมพ์ / ส่ง LINE ----------
 async function openBill(b, rerender) {
   const c = M.calcBill(b), lock = M.billState(b) === 'paid';
+  const rc = lock ? [...(b.payments || [])].reverse().find(p => p.receiptNo) || null : null;   // ชำระครบแล้ว → เอกสารที่แสดง/ส่ง = ใบเสร็จรับเงินครั้งล่าสุด
   const box = openModal(`<style>${docCss()}</style>
     <div class="toolbar" style="justify-content:space-between;margin-bottom:10px"><div>
       <span class="pill ${M.BILL_TXT[M.billState(b)][1]}">${M.BILL_TXT[M.billState(b)][0]}</span>
-      <span class="note">${b.lineStatus ? LINE_TXT[b.lineStatus] || '' : ''} ${M.lineLinkOf(b.room) ? '' : `· LINE ${esc(M.lineName(b.room))} ยังไม่ผูก`}</span></div>
+      <span class="note">${rc ? RCPT_TXT[rc.rcptLine] || 'ยังไม่ได้ส่งใบเสร็จ' : b.lineStatus ? LINE_TXT[b.lineStatus] || '' : ''} ${M.lineLinkOf(b.room) ? '' : `· LINE ${esc(M.lineName(b.room))} ยังไม่ผูก`}</span></div>
       <select class="input" id="blang"><option value="th" ${M.langOf(b) === 'th' ? 'selected' : ''}>ภาษาไทย</option><option value="en" ${M.langOf(b) === 'en' ? 'selected' : ''}>English</option></select></div>
     <div id="bdoc" style="border:1px solid var(--line);border-radius:8px;padding:12px;max-height:46vh;overflow:auto"></div>
 
@@ -566,19 +582,22 @@ async function openBill(b, rerender) {
     <details style="margin-top:12px" ${b.status !== 'draft' ? 'open' : ''}><summary><b>การชำระเงิน</b> · ยอด ฿${fmt(c.total)} · ชำระแล้ว ฿${fmt(c.paid)} · คงค้าง ฿${fmt(c.balance)}</summary>
       <table class="tbl" style="margin-top:6px"><thead><tr><th>วันที่</th><th class="n">จำนวน</th><th>ช่องทาง</th><th>ใบเสร็จ</th><th></th></tr></thead><tbody>
       ${(b.payments || []).map((p, i) => `<tr><td>${thDate(p.date)}</td><td class="n">${fmt(p.amount)}</td><td>${esc(p.method || p.note || '')}</td><td>${esc(p.receiptNo || '')}</td>
-        <td><button class="btn sm" data-rcpt="${i}">พิมพ์ใบเสร็จ</button> <button class="btn sm" data-pdet>🔍 ดู/แก้ไข</button></td></tr>`).join('') || '<tr><td colspan="5" class="note">ยังไม่มีการชำระ</td></tr>'}
+        <td><button class="btn sm" data-rcpt="${i}">พิมพ์ใบเสร็จ</button> ${p.receiptNo ? `<button class="btn sm line" data-rcptline="${i}">ส่งใบเสร็จ LINE</button>` : ''} <button class="btn sm" data-pdet>🔍 ดู/แก้ไข</button></td></tr>`).join('') || '<tr><td colspan="5" class="note">ยังไม่มีการชำระ</td></tr>'}
       </tbody></table>
       ${c.balance > 0 && c.ready ? `<div class="toolbar" style="margin-top:8px"><button class="btn pri" id="pay">💰 รับชำระเงิน…</button>
         <span class="note">ค่าปรับ · รายการอื่น · ชำระบางส่วน · แนบสลิป / ให้ AI อ่านสลิป</span></div>` : ''}</details>
 
     <div class="acts">
-      <button class="btn pri" data-a="print">🖨️ พิมพ์ใบแจ้งหนี้</button>
+      ${rc ? `<button class="btn pri" data-a="rprint">🖨️ พิมพ์ใบเสร็จ</button>
+      <button class="btn line" data-a="rprintline">🖨️ พิมพ์ + ส่งใบเสร็จ LINE</button>
+      <button class="btn line" data-a="rline">ส่งใบเสร็จ LINE</button>
+      <button class="btn" data-a="print">🖨️ พิมพ์ใบแจ้งหนี้</button>` : `<button class="btn pri" data-a="print">🖨️ พิมพ์ใบแจ้งหนี้</button>
       <button class="btn line" data-a="printline">🖨️ พิมพ์ + ส่ง LINE</button>
-      <button class="btn line" data-a="line">ส่ง LINE</button>
+      <button class="btn line" data-a="line">ส่ง LINE</button>`}
       ${auth.can('data.delete') && !b._new ? '<button class="btn danger" data-a="del">ลบบิล</button>' : ''}
       <button class="btn" data-a="x" style="margin-left:auto">ปิด</button></div>`, { wide: true });
 
-  const draw = async () => { box.querySelector('#bdoc').innerHTML = await docHtml(b, { lang: box.querySelector('#blang').value }); };
+  const draw = async () => { box.querySelector('#bdoc').innerHTML = await docHtml(b, { lang: box.querySelector('#blang').value, ...(rc ? { type: 'receipt', payment: rc } : {}) }); };
   box.querySelector('#blang').onchange = async e => { b = { ...b, lang: e.target.value }; if (!b._new) b = await save(b); draw(); };
   await draw();
 
@@ -604,6 +623,7 @@ async function openBill(b, rerender) {
   box.querySelector('#pay')?.addEventListener('click', () => openPayment(b, nb => { rerender(); if (nb) openBill(nb, rerender); }));
   box.querySelectorAll('[data-pdet]').forEach(x => x.onclick = () => openPaymentDetail(b, nb => rerender()));
   box.querySelectorAll('[data-rcpt]').forEach(x => x.onclick = () => printDocs([b], { type: 'receipt', lang: box.querySelector('#blang').value, payment: b.payments[+x.dataset.rcpt] }));
+  box.querySelectorAll('[data-rcptline]').forEach(x => x.onclick = async () => { if (await sendReceipt(b, b.payments[+x.dataset.rcptline])) { closeModal(); rerender(); } });
   box.querySelectorAll('[data-delpay]').forEach(x => x.onclick = async () => {
     if (!await confirmBox('ลบรายการชำระเงินนี้?', 'ลบ')) return;
     const payments = b.payments.filter((_, i) => i !== +x.dataset.delpay);
@@ -616,6 +636,10 @@ async function openBill(b, rerender) {
   on('x', closeModal);
   on('print', async () => { if (!ready()) return; b = await issue(b); printDocs([b], { lang: lang() }); rerender(); });
   on('printline', async () => { if (!ready()) return; b = await issue(b); printDocs([b], { lang: lang() }); await sendLine([b]); closeModal(); rerender(); });
+  const printRc = () => printDocs([b], { type: 'receipt', lang: lang(), payment: rc });
+  on('rprint', printRc);
+  on('rprintline', async () => { printRc(); if (await sendReceipt(b, rc)) { closeModal(); rerender(); } });
+  on('rline', async () => { if (await sendReceipt(b, rc)) { closeModal(); rerender(); } });
   on('line', async () => { if (!ready()) return; if (await sendLine([b])) { closeModal(); rerender(); } });
   on('del', async () => { if (await confirmBox(`ลบบิลคลัง ${b.room} เดือน ${periodLabel(b.period)}?`, 'ลบบิล')) { await db.remove('bills', b.id); closeModal(); rerender(); } });
 }
