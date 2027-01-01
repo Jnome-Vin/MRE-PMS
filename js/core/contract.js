@@ -333,8 +333,16 @@ async function planImage(roomId, extra = []) {
     const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = src; });
     const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
     const g = c.getContext('2d'); g.drawImage(img, 0, 0);
-    for (const id of [roomId, ...extra]) {   // คลังหลัก + คลังร่วมในสัญญาเดียวกัน กรอบสีแดงทุกคลัง
-      const b = cfg.boxes?.[id]; if (!b) continue;
+    // คลังหลัก + คลังร่วมในสัญญาเดียวกัน กรอบสีแดงทุกคลัง
+    // SITE.rentAreas = พื้นที่เช่าจริงรวมบริเวณรอบอาคาร (เฉพาะรูปผังที่ระบุ) ใช้แทนกรอบในหน้าผังคลัง · พื้นที่ที่ติดกันรวมเป็นกรอบเดียว
+    const area = SITE.rentAreas?.[cfg.image] || {}, boxes = [];
+    for (const id of [roomId, ...extra].sort((p, q) => (area[p]?.[1] || 0) - (area[q]?.[1] || 0))) {
+      const own = area[id], b = own || cfg.boxes?.[id]; if (!b) continue;
+      const up = boxes.at(-1);
+      if (own && up?.own && up.b[0] === b[0] && up.b[2] === b[2] && Math.abs(up.b[1] + up.b[3] - b[1]) < 0.1) up.b[3] = b[1] + b[3] - up.b[1];
+      else boxes.push({ own: !!own, b: [...b] });
+    }
+    for (const { b } of boxes) {
       const [x, y, w, h, a = 0] = b.map(Number), W = c.width / 100, H = c.height / 100;
       g.save(); g.translate((x + w / 2) * W, (y + h / 2) * H); g.rotate(a * Math.PI / 180);
       g.lineWidth = Math.max(4, c.width / 300); g.strokeStyle = '#e00000'; g.fillStyle = 'rgba(224,0,0,.12)';
@@ -473,7 +481,7 @@ const CSS = `
 .ct-att.one{grid-template-columns:1fr;width:calc(50% - 3mm);margin-left:auto;margin-right:auto}
 .ct-att figure{margin:0;display:flex;flex-direction:column;align-items:center}
 .ct-att .im{width:100%;height:76mm;display:flex;align-items:center;justify-content:center;overflow:hidden}
-.ct-att.solo{grid-template-columns:1fr}.ct-att.solo .im.tall{height:auto}.ct-att.solo img{max-height:205mm;width:100%}.ct-att.solo figcaption{font-size:14px;margin-top:3mm}
+.ct-att.solo{grid-template-columns:1fr;margin-top:10mm}.ct-att.solo .im.tall{height:auto}.ct-att.solo img{max-height:198mm;width:100%}.ct-att.solo figcaption{font-size:14px;margin-top:3mm}
 .ct-att .im.id{height:auto;aspect-ratio:85.6/54}.ct-att .im.tall{height:110mm}
 .ct-att img{max-width:100%;max-height:100%;object-fit:contain}
 .ct-att figcaption{font-size:12px;color:#555;margin-top:1mm}
