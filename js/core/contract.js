@@ -225,6 +225,21 @@ function meterBlocks(C) {
 // ที่อยู่โครงการแบบไม่มีเลขที่ (ใช้ต่อท้ายเลขคลัง เช่น "450/1D ถนนเจริญพัฒนา ...")
 const siteStreet = () => ADDR().replace(/^\s*(เลขที่\s*)?[\d/\-]+\s*/, '');
 
+// ต่อท้ายข้อ 3: การรับเงินจองและเงิน ณ วันทำสัญญา (พิมพ์เฉพาะเมื่อบันทึกรับเงินแล้ว)
+function payLines(C) {
+  const m = M.moveIn(C); if (!m || !(m.cash > 0)) return [];
+  const row = name => e => Number(e.amount) > 0 ? [['-', [T(`${name} วันที่ `), C_(fDate(e.date), 'blue'), T(` ชำระโดย${e.method === 'โอนเงิน' ? 'การโอนเงินเข้าบัญชี' : 'เงินสด'}`)], C_(money2(e.amount), 'blue')]] : [];
+  const signed = m.sign > 0, back = { transfer: 'ผู้ให้เช่าโอนคืนให้แก่ผู้เช่า', cash: 'ผู้ให้เช่าคืนเป็นเงินสดให้แก่ผู้เช่า', other: 'เป็นค่า' + String(C.pays.overNote || '').trim() }[C.pays.over];
+  return [
+    { k: 'p', in: 1, runs: [T('ในการทำสัญญานี้ ผู้เช่าต้องชำระเงินประกันตามข้อ 3. จำนวน '), NW(C_(money2(m.dep), 'red'), T(' บาท')), T(' และค่าเช่าเดือนแรกจำนวน '), NW(C_(money2(m.rent), 'red'), T(' บาท')), T(' รวมเป็นเงิน '), NW(C_(money2(m.due), 'red'), T(' บาท')), T(' โดยผู้ให้เช่าได้รับชำระแล้ว ดังนี้')] },
+    { k: 'items', word: '', unit: 'บาท', rows: [...C.pays.book.flatMap(row('เงินจอง')), ...C.pays.sign.flatMap(row('เงิน ณ วันทำสัญญา')),
+      ...(m.wht ? [['-', [T('ภาษีหัก ณ ที่จ่ายที่ผู้เช่าหักไว้')], C_(money2(m.wht), 'blue')]] : []),
+      ['', [B('รวมเป็นจำนวนเงิน')], { ...C_(money2(m.cash + m.wht), 'red'), b: 1 }],
+      ...(m.left > 0 ? [['', [B(signed ? 'คงค้างชำระ' : 'คงเหลือที่ต้องชำระ ณ วันทำสัญญา')], { ...C_(money2(m.left), 'red'), b: 1 }]] : []),
+      ...(m.over && back ? [['', [B('ส่วนที่ชำระเกิน '), T(back)], { ...C_(money2(m.over), 'red'), b: 1 }]] : [])] },
+  ];
+}
+
 function contentWH(C, x) {
   const p = M.property(), co = C.tenantType !== 'person';
   const money2b = v => money2(v), dep = Number(C.deposit) || 0, cln = Number(C.clean) || 0, key = Number(C.keyDep) || 0, tot = dep + cln + key;
@@ -258,6 +273,7 @@ function contentWH(C, x) {
     { k: 'p', in: 1, runs: [EM('เงินประกันการเช่านี้ ใช้สำหรับเป็นประกันความเสียหายของสินทรัพย์เท่านั้น ไม่สามารถใช้หักเป็นค่าเช่าได้ทุกกรณี')] },
     { k: 'p', in: 1, runs: [T('ในระหว่างอายุสัญญาเช่า หากมีเหตุที่ทำให้ผู้ให้เช่ามีสิทธิหักเงินประกันดังกล่าว ผู้ให้เช่าจะต้องแจ้งถึงเหตุแห่งการหักเงินประกันนั้น ๆ และจำนวนค่าเสียหายที่เกิดขึ้นให้ผู้เช่าทราบเป็นหนังสือ หากผู้เช่ามิทักท้วงภายใน 7 วัน นับแต่วันที่ได้รับแจ้งถึงเหตุแห่งความเสียหายนั้น ให้ถือว่าผู้เช่ายินยอม เมื่อผู้ให้เช่าได้หักเงินประกันเพื่อชดใช้ค่าเสียหายแล้ว ผู้ให้เช่าจะแจ้งให้ผู้เช่าจัดหาเงินประกันมาวางเพิ่มต่อผู้ให้เช่าให้ครบตามที่ได้ระบุไว้ในสัญญาฉบับนี้')] },
     { k: 'p', in: 1, runs: [T('เมื่อสัญญาเช่าสิ้นสุดลงไม่ว่ากรณีใดก็ตาม และหากผู้เช่ามิได้ประพฤติผิดสัญญาเช่าหรือก่อให้เกิดความเสียหายใด ๆ แก่ผู้ให้เช่าแล้ว ผู้ให้เช่าจะต้องคืนเงินประกันจำนวนนี้ทั้งหมดแก่ผู้เช่าภายหลังจากที่ผู้เช่าส่งมอบสถานที่เช่าคืนให้แก่ผู้ให้เช่าเป็นที่เรียบร้อยภายใน 15 วัน')] },
+    ...payLines(C),
     { k: 'p', in: 1, sp: 1, runs: [B('ข้อที่ 4. '), T('ผู้เช่าทรงไว้ซึ่งสิทธิที่จะใช้ประโยชน์จากสถานที่เช่าเต็มจำนวนเนื้อที่และปริมาณที่ตกลงเช่าตามความในข้อ 1. ทั้งนี้รวมทั้งทางเข้าออกของยานพาหนะที่จะทำการขนถ่ายสินค้าของผู้เช่าด้วย')] },
     { k: 'page', flow: 1 },
     { k: 'p', in: 1, runs: [B('ข้อที่ 5. '), T('ผู้เช่าไม่มีสิทธินำสินค้าซึ่งต้องห้ามตามกฎหมายไม่ว่าด้วยกรณีใดมาเก็บไว้ในสถานที่เช่านี้ ผู้เช่าไม่มีสิทธินำวัตถุระเบิดหรือวัตถุอันตรายไม่ว่าจะโดยสภาพหรือลักษณะใดก็ตามมาเก็บไว้ในสถานที่เช่า เว้นแต่จะได้รับความยินยอมจากผู้ให้เช่าเป็นหนังสือแล้ว และหากผู้ให้เช่าตรวจพบสินค้าดังกล่าวข้างต้นรวมทั้งสินค้าที่ต้องห้ามตามกฎหมายด้วย ผู้ให้เช่ามีสิทธิที่จะทำลาย จำหน่าย หรือจัดการอย่างใดอย่างหนึ่งตามที่ผู้ให้เช่าเห็นสมควร โดยคิดค่าใช้จ่าย และหากผู้ให้เช่าได้รับความเสียหายจากวัตถุนั้นด้วยประการใด ๆ ผู้เช่าจะต้องรับผิดชอบชดใช้ค่าเสียหายให้แก่ผู้ให้เช่าด้วย')] },
@@ -388,7 +404,7 @@ export async function build(C, t, { forLine = false, getPhoto = null } = {}) {
     const wx = { ids: [], photos: [] }, plan = await planImage(C.room, C.extraRooms || []);
     if (plan) wx.photos.push({ url: plan, label: `เอกสารที่ 1 · แผนผังบริเวณ (คลัง ${whRooms(C)} กรอบสีแดง)` });
     for (const p of C.photos || []) { const u = await photoData(p.id); if (u) wx.photos.push({ url: u, label: p.label || '' }); }
-    return { blocks: contentWH(C, wx), en: false };
+    return { blocks: contentWH(C, wx), en: false, wh: true };
   }  const EN_LBL = { meterE: 'Electricity meter', meterW: 'Water meter', fridge: 'Refrigerator' };
   for (const p of C.photos || []) { const u = await photoData(p.id); if (u) x.photos.push({ url: u, label: (en && EN_LBL[p.tag]) || p.label || '' }); }
   return { blocks: en ? contentEN(C, x) : contentTH(C, x), en };
@@ -509,14 +525,34 @@ function blockHtml(b, ctx) {
 // แบ่งเป็นหน้า A4 ตามบล็อก "page"
 function pagesOf(blocks) {
   const pages = [{ fill: false, blocks: [] }];
-  for (const b of blocks) b.k === 'page' ? pages.push({ fill: !!b.fill, blocks: [] }) : pages[pages.length - 1].blocks.push(b);
+  for (const b of blocks) b.k === 'page' ? pages.push({ fill: !!b.fill, flow: !!b.flow, blocks: [] }) : pages[pages.length - 1].blocks.push(b);
   return pages.filter(p => p.blocks.length);
 }
 const headHtml = en => `<div class="ct-hd">${esc(PN(en))}<br>${esc(ADDR(en))}</div>`;
+// สัญญาเช่าคลังที่ข้อความยาว (เช่น พิมพ์การรับเงินต่อท้ายข้อ 3): ถ้าหน้าใดล้น ให้จัดข้อความลงหน้า A4 ใหม่ตามความสูงจริง (หน้าลงนามและเอกสารแนบไม่เปลี่ยน)
+async function refit(pages, ctx) {
+  const n = 1 + pages.slice(1).findIndex(p => !p.flow || p.fill), run = pages.slice(0, n || pages.length);
+  if (!ctx.wh) return pages;
+  if (!document.getElementById('ct-font')) document.head.insertAdjacentHTML('beforeend', `<link id="ct-font" href="${SARABUN}" rel="stylesheet">`);
+  await Promise.race([Promise.all(['16px Sarabun', 'bold 16px Sarabun'].map(f => document.fonts?.load?.(f, 'กa'))), new Promise(r => setTimeout(r, 3000))]).catch(() => {});
+  const host = document.createElement('div'); host.style.cssText = 'position:fixed;left:-10000px;top:0;z-index:-1';
+  host.innerHTML = `<style>${previewCss()}</style><div class="ct-pg ${ctx.en ? 'en' : ''}" style="overflow:visible">${headHtml(ctx.en)}<div class="ct-body" style="flex:none">${run.map(p => p.blocks.map(b => `<div data-b style="flex:none">${blockHtml(b, ctx)}</div>`).join('')).join('')}</div></div>`;
+  document.body.appendChild(host);
+  try {
+    const pg = host.querySelector('.ct-pg'), top = host.querySelector('.ct-body').getBoundingClientRect().top - pg.getBoundingClientRect().top;
+    const room = pg.getBoundingClientRect().height * (297 - 17) / 297 - top, hs = [...host.querySelectorAll('[data-b]')].map(e => e.getBoundingClientRect().height);
+    let i = 0; if (run.every(p => p.blocks.reduce(a => a + hs[i++], 0) <= room)) return pages;
+    // ตารางหรือรายการต้องอยู่หน้าเดียวกับข้อความนำ
+    const units = []; run.flatMap(p => p.blocks).forEach((b, k) => { if (b.k === 'p' || !units.length) units.push({ blocks: [b], h: hs[k] }); else { const u = units[units.length - 1]; u.blocks.push(b); u.h += hs[k]; } });
+    const out = []; let used = Infinity;
+    for (const u of units) { if (used + u.h > room) { out.push({ fill: false, blocks: [] }); used = 0; } out[out.length - 1].blocks.push(...u.blocks); used += u.h; }
+    return [...out, ...pages.slice(run.length)];
+  } finally { host.remove(); }
+}
 export async function pagesHtml(doc) {
   const [wm, qr] = await Promise.all([asset('brand'), asset('qr')]);
-  const ctx = { qr, en: doc.en };
-  return pagesOf(doc.blocks).map(p => `<div class="ct-pg ${doc.en ? 'en' : ''}">${wm ? `<img class="wm" src="${wm}" alt="">` : ''}${headHtml(doc.en)}<div class="ct-body${p.fill ? ' fill' : ''}">${p.blocks.map(b => blockHtml(b, ctx)).join('')}</div><div class="ct-ft"></div></div>`).join('');
+  const ctx = { qr, en: doc.en, wh: doc.wh };
+  return (await refit(pagesOf(doc.blocks), ctx)).map(p => `<div class="ct-pg ${doc.en ? 'en' : ''}">${wm ? `<img class="wm" src="${wm}" alt="">` : ''}${headHtml(doc.en)}<div class="ct-body${p.fill ? ' fill' : ''}">${p.blocks.map(b => blockHtml(b, ctx)).join('')}</div><div class="ct-ft"></div></div>`).join('');
 }
 const SARABUN = 'https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap';
 export const docStyle = () => `<link href="${SARABUN}" rel="stylesheet"><style>${CSS}</style>`;

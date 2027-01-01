@@ -183,6 +183,21 @@ export function missingInfo(t) {
 export const missingText = t => { const m = missingInfo(t); return !m.length ? '' : m.length === 1 && m[0] === 'รูปบัตร' ? 'ยังไม่มีรูปบัตร' : 'ข้อมูลไม่ครบ: ' + m.join(', '); };
 
 // เงินประกันที่ถูกหักไปชำระบิล (ช่องทาง "หักเงินประกัน") และยอดคงเหลือ — คำนวณจากรายการชำระ จึงถูกต้องเสมอเมื่อแก้/ลบรายการ
+// เงินจอง + เงิน ณ วันทำสัญญา (contract.pays) เทียบกับ รวมเงินประกัน + ค่าเช่าเดือนแรก · เงินที่รับนับเป็นเงินประกันก่อน ที่เหลือเป็นค่าเช่า
+export function moveIn(C) {
+  if (!C || C.kind !== 'wh' || C.legacy || !C.pays) return null;
+  const r = n => Math.round(n * 100) / 100, n = v => Number(v) || 0, add = l => r((l || []).reduce((a, e) => a + n(e.amount), 0)), p = C.pays;
+  const dep = r(n(C.deposit) + n(C.clean) + n(C.keyDep)), rent = n(C.rent), due = r(dep + rent), book = add(p.book), sign = add(p.sign), cash = r(book + sign);
+  const short = Math.max(0, r(due - cash)), wht = p.short === 'wht' && sign > 0 && short ? n(p.wht) : 0;
+  return { dep, rent, due, book, sign, cash, wht, short, over: Math.max(0, r(cash - due)), left: r(due - cash - wht), rentPaid: Math.max(0, Math.min(r(cash - dep), r(rent - wht))) };
+}
+// ค่าเช่าเดือนแรกที่รับไว้ ณ วันทำสัญญา และยังไม่ได้นำไปตัดบิล (payment.fromContract)
+export function moveInRent(t) {
+  const m = moveIn(t?.contract); if (!m || !(m.rentPaid > 0)) return null;
+  const used = db.all('bills').filter(b => b.tenantId === t.id).flatMap(b => b.payments || []).filter(p => p.fromContract);
+  const left = Math.round((m.rentPaid - used.reduce((a, p) => a + (Number(p.amount) || 0), 0)) * 100) / 100, l = t.contract.pays.sign.at(-1) || t.contract.pays.book.at(-1);
+  return left > 0 ? { left, wht: used.length ? 0 : m.wht, date: l.date, method: l.method } : null;
+}
 export const DEPOSIT_METHOD = 'หักเงินประกัน';
 export const depositUsed = (t, excludePayment) => !t ? 0 : db.all('bills').filter(b => b.tenantId === t.id)
   .reduce((a, b) => a + (b.payments || []).filter(p => p.method === DEPOSIT_METHOD && p !== excludePayment).reduce((s, p) => s + (Number(p.amount) || 0), 0), 0);

@@ -103,6 +103,29 @@ export async function ocrLocalData(dataUrl, onProgress) {
   return (await w.recognize(dataUrl)).data;
 }
 
+// อ่านยอดแบบเข้มงวด: ใช้ได้เฉพาะเมื่อเหลือยอดเดียว (ไม่นับค่าธรรมเนียม/ยอดคงเหลือ) · มีหลายยอด = ไม่รู้ → 0 ให้ผู้ใช้กรอกเอง
+export function strictAmount(raw) {
+  const t = String(raw || '').replace(/ํา/g, 'ำ').replace(/[ \t\u00a0]+/g, ' ').replace(/(\d),\s+(\d{3})/g, '$1,$2')
+    .replace(/(?:ค่าธรรมเนียม|fee|คงเหลือ|balance)[^\d\n]*\n?[^\d\n]*[\d,]+\.\d{2}/gi, ' ');
+  const v = new Set([...t.matchAll(/(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})(?![\d.,]*\d)/g)].map(m => money(m[0])).filter(x => x > 0));
+  return v.size === 1 ? [...v][0] : 0;
+}
+// { amount, date, reference, via } — ค่าที่ไม่แน่ใจจะเป็น 0 / '' เสมอ · google = ฟังก์ชันอ่านข้อความด้วย Google (ถ้าเชื่อมอยู่)
+export async function readSlipStrict(dataUrl, { google, onMsg } = {}) {
+  let text = '', words = null, via = '';
+  if (google) { onMsg?.('🔍 กำลังอ่านสลิปด้วย Google…'); try { text = await google(dataUrl); via = ' Google'; } catch {} }
+  if (!via) { const d = await ocrLocalData(dataUrl, p => onMsg?.(`🔍 กำลังอ่านสลิป… ${p}%`)); text = d.text; words = d.words || []; via = 'ตัวอ่านในเครื่อง'; }
+  const r = parseSlipText(text), out = { amount: strictAmount(text), date: '', reference: words ? '' : r.reference, via };
+  const d = new Date(r.date + 'T00:00:00'), [y, m, dd] = r.date.split('-').map(Number);
+  if (r.date && y > 2000 && d.getMonth() + 1 === m && d.getDate() === dd) out.date = r.date;
+  if (words) {   // ตัวอ่านในเครื่อง: ตัวเลขต้องมาจากคำที่มั่นใจสูงเท่านั้น
+    const sure = f => { const l = words.filter(w => f(w.text)); return l.length > 0 && l.every(w => w.confidence >= 85); };
+    if (out.amount && !sure(x => { const k = x.match(/\d[\d,]*\.\d{2}/); return k && money(k[0]) === out.amount; })) out.amount = 0;
+    if (out.date && !(sure(x => new RegExp(`(^|\\D)0?${dd}(\\D|$)`).test(x)) && sure(x => new RegExp(`(${y + 543}|${y}|(^|\\D)(${(y + 543) % 100}|${y % 100}))(\\D|$)`).test(x)))) out.date = '';
+  }
+  return out;
+}
+
 // ---------- ตรวจสลิปเทียบกับบิล ----------
 // read: { amount, date } จากสลิป · pay: { amount, date } ที่จะบันทึก · window: model.payWindow() (+ expected = ยอดที่ต้องชำระ)
 // คืนรายการผลตรวจ [{ level: ok|warn|bad, key, text }] — bad = ต้องยืนยันก่อนบันทึก
@@ -141,6 +164,13 @@ export function slipUses({ ref, hash }) {
   for (const b of db.all('bills', { full: true })) for (const p of b.payments || []) {
     if ((ref && norm(p.slipRef) === norm(ref)) || (hash && p.slipHash === hash)) out.push({ bill: b, payment: p });
   }
+  return out;
+}
+// สลิปที่แนบไว้เป็นเงินจอง / เงิน ณ วันทำสัญญา ในสัญญาเช่า
+export function contractSlipUses({ ref, hash }) {
+  const norm = s => String(s || '').replace(/\s+/g, '').toUpperCase(), out = [];
+  for (const t of db.all('tenants')) for (const e of [...(t.contract?.pays?.book || []), ...(t.contract?.pays?.sign || [])])
+    if ((ref && norm(e.slipRef) === norm(ref)) || (hash && e.slipHash === hash)) out.push({ tenant: t, entry: e });
   return out;
 }
 export const findDuplicate = q => slipUses(q)[0] || null;

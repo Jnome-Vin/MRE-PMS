@@ -10,7 +10,7 @@ import { printIncomeSummary } from '../core/incomeReport.js';
 import { esc, fmt, fmt0, toast, openModal, closeModal, confirmBox, periodLabel, periodOf, shiftPeriod, thDate, uid } from '../core/ui.js';
 import * as api from '../core/api.js';
 import { compress, fileToDataUrl, photoThumb } from './tenants.js';
-import { decodeQR, parseSlipQR, parseSlipText, imageHash, findDuplicate, slipUses, slipSpent, sameCustomer, ocrLocal, verifySlip, slipIssues } from '../core/slip.js';
+import { decodeQR, parseSlipQR, parseSlipText, imageHash, findDuplicate, slipUses, contractSlipUses, slipSpent, sameCustomer, ocrLocal, verifySlip, slipIssues } from '../core/slip.js';
 
 // บิลที่มีการรับชำระซึ่งผลตรวจสลิปไม่ผ่าน (และยังไม่ได้ยืนยัน)
 export const hasSlipIssue = b => (b.payments || []).some(p => p.slipCheck && !p.slipCheck.acknowledged && slipIssues(p.slipCheck.checks).length);
@@ -291,11 +291,12 @@ export async function openPayment(b, done) {
   $b('#py-wht').addEventListener('input', () => { calc(); renderVerify(); });
   box.querySelectorAll('[name="py-sa"]').forEach(x => x.onchange = () => { shortAns = x.value; calc(); renderVerify(); if (shortAns === 'wht') $b('#py-wht').focus(); });
   box.querySelectorAll('[name="py-oa"]').forEach(x => x.onchange = () => { overAct = x.value; calc(); renderVerify(); });
-  const showDup = () => dup && msg(`⛔ <b>สลิปนี้เคยใช้แล้ว</b> — คลัง ${dup.bill.room} บิล${periodLabel(dup.bill.period, true)} รับเมื่อ ${thDate(dup.payment.date)} ฿${fmt(dup.payment.amount)} (${esc(dup.payment.receiptNo || '')})`);
+  const showDup = () => dup?.contract ? msg(`⛔ <b>สลิปนี้บันทึกเป็นเงินจอง / เงิน ณ วันทำสัญญาไว้แล้ว</b> — สัญญาคลัง ${esc(dup.contract.tenant.room)} ฿${fmt(dup.contract.entry.amount)}${mi ? ' · ใช้ปุ่ม "ใช้เงินที่รับวันทำสัญญา" ด้านบนแทนการแนบสลิป' : ''}`) : dup && msg(`⛔ <b>สลิปนี้เคยใช้แล้ว</b> — คลัง ${dup.bill.room} บิล${periodLabel(dup.bill.period, true)} รับเมื่อ ${thDate(dup.payment.date)} ฿${fmt(dup.payment.amount)} (${esc(dup.payment.receiptNo || '')})`);
   // ค้นว่าสลิปนี้เคยใช้หรือไม่: ผู้เช่ารายเดียวกันแต่คนละบิล → ใช้ส่วนที่เหลือได้ · กรณีอื่น → สลิปซ้ำ
   const checkDup = () => {
     const uses = slipUses({ ref: slipRef, hash: slipHash }), ok = uses.length && uses.every(u => u.bill.id !== b.id && sameCustomer(b, u.bill));
-    dup = ok ? null : uses[0] || null;
+    const cu = uses.length ? null : contractSlipUses({ ref: slipRef, hash: slipHash })[0];   // สลิปที่บันทึกไว้ในสัญญาแล้ว
+    dup = ok ? null : uses[0] || (cu ? { contract: cu } : null);
     reuse = ok ? { uses, used: r2(uses.reduce((a, u) => a + slipSpent(u.payment), 0)) } : null;
     drawReuse();
   };
@@ -314,6 +315,7 @@ export async function openPayment(b, done) {
   };
   const onSlip = async e => {
     const f = e.target.files[0]; if (!f) return;
+    fromC = null; if ($b('#py-fromc')) $b('#py-fromc').textContent = 'ใช้เงินที่รับวันทำสัญญา';
     slip = await compress(await fileToDataUrl(f), 1600); ai = null; slipRef = ''; slipHash = ''; dup = null; reuse = null; slipRead = null; $b('#py-total').value = ''; renderVerify();
     $b('#py-amt').value = ''; amtTouched = true; calc();   // แนบสลิปแล้วล้างยอดที่เติมไว้ ห้ามถือว่ายอดบิลคือยอดในสลิป
     $b('#py-slipview').innerHTML = `<img class="thumb" style="margin:0 auto;max-height:260px;width:auto" src="${slip}" alt="สลิป">`;
@@ -357,6 +359,20 @@ export async function openPayment(b, done) {
     finally { $b('#py-ai').disabled = false; }
   });
   $b('#py-x').onclick = closeModal;
+  // ค่าเช่าเดือนแรกที่รับไว้ตอนทำสัญญา → กดนำมาตัดบิลนี้ (ไม่ตัดให้เอง)
+  let fromC = null; const mi = b.kind !== 'util' && tenant?.id === b.tenantId ? M.moveInRent(tenant) : null;
+  if (mi) {
+    box.querySelector('form.form').insertAdjacentHTML('beforebegin', `<div class="card" style="padding:10px 12px;margin-bottom:10px;border-color:#16a34a;background:#f0fdf4"><b>💰 รับค่าเช่าเดือนแรกไว้แล้ว ฿${fmt(mi.left)}</b>${mi.wht ? ` + หัก ณ ที่จ่าย ฿${fmt(mi.wht)}` : ''}
+      <div class="note">รับตอนทำสัญญา ${thDate(mi.date)} · ${esc(mi.method)} · กดเมื่อบิลนี้คือค่าเช่าเดือนแรก</div><button type="button" class="btn sm pri" id="py-fromc" style="margin-top:6px">ใช้เงินที่รับวันทำสัญญา</button></div>`);
+    $b('#py-fromc').onclick = () => {
+      if (slip) return toast('แนบสลิปอยู่ — ปิดหน้านี้แล้วเปิดใหม่ก่อนใช้เงินที่รับวันทำสัญญา', 4000);
+      box.querySelectorAll('[data-oth]').forEach(x => { x.checked = false; }); drawWht(); fromC = mi; setMethod(mi.method);
+      $b('#py-amt').value = Math.min(mi.left, Math.max(0, r2(due() - mi.wht))); amtTouched = true; $b('#py-date').value = mi.date; $b('#py-ref').value = `รับตอนทำสัญญา ${thDate(mi.date)}`;
+      if (method === 'เงินสด') $b('#py-given').value = $b('#py-amt').value;
+      if (mi.wht && shortBy()) { shortAns = 'wht'; box.querySelector('[name="py-sa"][value="wht"]').checked = true; $b('#py-wht').value = mi.wht; }
+      calc(); renderVerify(); $b('#py-fromc').textContent = '✅ ใส่ยอดแล้ว กรุณาตรวจแล้วกดบันทึก';
+    };
+  }
 
   let busy = false;
   const commit = async print => {
@@ -371,6 +387,7 @@ export async function openPayment(b, done) {
     if (over && overAct === 'other' && !$b('#py-oname').value.trim()) return $b('#py-err').textContent = 'กรุณาใส่ชื่อค่าใช้จ่ายอื่นๆ';
     if (extras.some(o => (Number(o.amount) || 0) && !o.name.trim())) return $b('#py-err').textContent = 'กรุณาใส่ชื่อรายการอื่นให้ครบ';
     if (method === M.DEPOSIT_METHOD && amt > depLeft) return $b('#py-err').textContent = `เงินประกันคงเหลือไม่พอ (ใช้ได้ ฿${fmt(depLeft)})`;
+    if (fromC && amt > fromC.left) return $b('#py-err').textContent = `เงินที่รับวันทำสัญญาเหลือใช้ได้ ฿${fmt(fromC.left)}`;
     if (slip) checkDup();
     if (slip && dup) { showDup(); return $b('#py-err').textContent = 'สลิปนี้เคยใช้รับชำระแล้ว บันทึกซ้ำไม่ได้'; }
     if (reuse) {
@@ -408,6 +425,7 @@ export async function openPayment(b, done) {
       slipRead: slipRead || null, slipCheck: checks.length ? { at: new Date().toISOString(), checks, acknowledged: !!$b('#py-ack')?.checked } : null,
       by: auth.current().email, receiptNo: newNo(b) };
     if (wht) pay.wht = wht;
+    if (fromC) pay.fromContract = true;
     if (short && shortAns === 'none') pay.shortfall = short;
     // แต่ละใบเก็บยอดที่ตัดของตัวเอง และอ้างถึงกันใน combined (total = ยอดที่รับจริงทั้งก้อน)
     let restPays = [];

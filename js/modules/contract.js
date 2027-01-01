@@ -9,6 +9,7 @@ import { compress, fileToDataUrl } from './tenants.js';
 import { editImage, dropZone } from '../core/imgedit.js';
 import { readMeter, canUseClaude } from '../core/meter.js';
 import { pdfPages, pdfText } from '../core/layout.js';
+import { payPanel, emptyPays } from './moveinpay.js';
 import { readCert, CERT_FIELDS } from '../core/cert.js';
 import { isServerMode } from '../core/config.js';
 import * as api from '../core/api.js';
@@ -452,6 +453,7 @@ async function openContractWH(tIn = {}, done) {
   C.wAdd = t.contract?.kind === 'wh' ? !!t.contract.wAdd : true;   // สัญญาที่ทำไว้ก่อน 25 ธ.ค. 2569 พิมพ์ซ้ำได้ข้อความเดิม
   C.extraRooms = (C.extraRooms || t.extraRooms || []).filter(id => id && id !== C.room);
   C.photos = (C.photos || []).map(x => ({ ...x }));
+  C.pays = emptyPays(C.pays);
   const f = (k, label, cls = 'f-blue', attrs = '', full = false) => `<div${full ? ' class="full"' : ''}><label class="l">${label}</label><input class="${cls}" data-k="${k}" value="${esc(C[k] ?? '')}" ${attrs}></div>`;
   const num = 'inputmode="decimal"';
   const title = () => `${isNew ? '🏭 ผู้เช่าใหม่ · ทำสัญญาเช่าคลังสินค้า' : '📝 สัญญาเช่าคลังสินค้า'} · คลัง ${esc(K.whRooms(C))}`;
@@ -510,6 +512,7 @@ async function openContractWH(tIn = {}, done) {
           ${f('lessorSigner', 'กรรมการผู้มีอำนาจลงนาม (ฝ่ายผู้ให้เช่า)', 'f-blue', '', true)}
           ${f('witness1', 'พยานคนที่ 1')}${f('witness2', 'พยานคนที่ 2')}
         </div></div>
+      <div class="sec nl-only"><h4>💰 5. รับเงินจอง และเงิน ณ วันทำสัญญา</h4><div id="c-pays"></div></div>
       <p class="note nl-only" style="margin:0 0 8px">แผนผังบริเวณ (เอกสารที่ 1) แนบท้ายสัญญาให้อัตโนมัติจากหน้า "ผังคลัง" พร้อมกรอบสีแดงที่คลังที่เช่า · ข้อความสัญญาตามแบบสัญญาเช่าคลังเดิม ควรให้ผู้รู้กฎหมายตรวจก่อนใช้จริง</p>
       <div class="err" id="c-err"></div>
     </div>
@@ -522,6 +525,7 @@ async function openContractWH(tIn = {}, done) {
   const q = s => box.querySelector(s), inp = k => box.querySelector(`[data-k="${k}"]`);
   const setVal = (k, v) => { C[k] = v; const el = inp(k); if (el) el.value = v; };
   const docOf = (forLine = false) => K.build(C, t, { forLine });
+  let pays = null;   // แผงรับเงินจอง / เงิน ณ วันทำสัญญา
   let certView = false;   // ด้านขวาแสดงหนังสือรับรองไว้เทียบแทนตัวอย่างสัญญา
   let pvTimer, pvSeq = 0;
   // ใช้สัญญาเดิม: ด้านขวาแสดงหน้าสัญญาเดิมที่แนบไว้แทนสัญญาใหม่
@@ -548,6 +552,7 @@ async function openContractWH(tIn = {}, done) {
     box.querySelectorAll('.lg-only').forEach(d => d.hidden = !C.legacy);
     const cdt = q('[data-k="certDate"]')?.closest('.co-only'); if (cdt) cdt.hidden = !co || !!C.legacy;   // สัญญาเดิมไม่ต้องตรวจอายุหนังสือรับรอง
     const cw = q('#c-certw'); if (cw) { cw.textContent = !C.certDate ? 'ต้องออกไม่เกิน 6 เดือนก่อนวันทำสัญญา' : certTooOld(C) ? '⛔ หนังสือรับรองออกเกิน 6 เดือนแล้ว — ขอฉบับใหม่จากผู้เช่า' : '✅ ไม่เกิน 6 เดือน'; cw.style.color = certTooOld(C) ? '#dc2626' : ''; }
+    pays?.sum();
     const tot = K.total(C); q('#c-total').value = `${tot.toLocaleString('en-US')} บาท (${bahtText(tot)})`;
     q('#c-words').textContent = Number(C.rent) ? bahtText(C.rent) : '';
     const n = String(C.eTable || '').split(/[,\s]+/).filter(Boolean).length;
@@ -779,6 +784,7 @@ async function openContractWH(tIn = {}, done) {
     }
     // คลังที่เคยรวมไว้แล้วถูกเอาออก → คืนสัญญาเดิมของคลังนั้น
     const back = (db.get('tenants', t.id)?.extraRooms || []).filter(id => !C.extraRooms.includes(id)).map(id => db.all('tenants').find(o => !o.active && o.room === id && o.mergedInto === t.id)).filter(Boolean);
+    const pe = pays.check(); if (pe) { q('#c-err').textContent = pe === 'cancel' ? '' : pe; q('#c-pays').closest('.sec').scrollIntoView({ block: 'nearest' }); if (pe !== 'cancel') toast(pe, 4000); return false; }
     if (!C.legacy && C.tenantType !== 'person' && certTooOld(C)) { q('#c-err').textContent = 'หนังสือรับรองบริษัทออกเกิน 6 เดือนก่อนวันทำสัญญา — ขอฉบับใหม่จากผู้เช่า'; inp('certDate')?.focus(); return false; }
     if (C.proxy && !String(C.proxyName || '').trim()) { q('#c-err').textContent = 'กรุณากรอกชื่อผู้รับมอบอำนาจ'; inp('proxyName')?.focus(); return false; }
     if (wasSelfW && !C.selfWater) {   // รับโอนมิเตอร์น้ำคืน: ต้องมีวันที่และเลขมิเตอร์ครบทุกตัว
@@ -805,6 +811,7 @@ async function openContractWH(tIn = {}, done) {
     if (isNew) { rec.active = true; rec.since = C.start || C.date; }
     // เอกสารที่เพิ่งแนบ → เก็บในเครื่อง แล้วเข้าคิวอัปโหลด Google Drive (โฟลเดอร์ contract) เหมือนรูปบัตร
     const LBL = Object.fromEntries(WH_DOCS.map(([k, l]) => [k, l.replace(/\s*\(.*\)$/, '')]));
+    await pays.saveSlips(rec);
     for (const d of rec.contract.docs || []) {
       const url = newDocs[d.id]; if (!url) continue;
       const n = rec.contract.docs.filter(x => x.tag === d.tag).indexOf(d) + 1;
@@ -831,5 +838,6 @@ async function openContractWH(tIn = {}, done) {
     const rec = db.get('tenants', t.id); if (rec) await db.put('tenants', { ...rec, contract: { ...rec.contract, lineSentAt: new Date().toISOString(), pdfUrl: r.pdfUrl || '' } });
     toast(r.sent ? `ส่งสัญญาเข้า LINE คลัง ${C.room} แล้ว` : `คลัง ${C.room} ยังไม่ผูก LINE OA — เก็บ PDF ไว้ใน Drive แล้ว`, 4000);
   });
+  pays = payPanel({ el: q('#c-pays'), C, tenantId: t.id, docSrc, putDoc: (id, url) => { docCache[id] = url; }, changed: () => { dirty = true; preview(); } });
   calc();
 }
