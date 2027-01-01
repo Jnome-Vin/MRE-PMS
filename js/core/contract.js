@@ -481,7 +481,7 @@ const CSS = `
 .ct-att.one{grid-template-columns:1fr;width:calc(50% - 3mm);margin-left:auto;margin-right:auto}
 .ct-att figure{margin:0;display:flex;flex-direction:column;align-items:center}
 .ct-att .im{width:100%;height:76mm;display:flex;align-items:center;justify-content:center;overflow:hidden}
-.ct-mid{flex:1;display:flex;flex-direction:column;padding-bottom:20mm}.ct-att.solo{grid-template-columns:1fr;margin:auto 0}.ct-att.solo .im.tall{height:auto}.ct-att.solo img{max-height:198mm;width:100%}.ct-att.solo figcaption{font-size:14px;margin-top:3mm}
+.ct-mid{flex:1;display:flex;flex-direction:column;justify-content:center;padding-bottom:20mm}.ct-mid .ct-atttl{margin-bottom:8mm}.ct-att.solo{grid-template-columns:1fr;margin:0}.ct-att.solo .im.tall{height:auto}.ct-att.solo img{max-height:198mm;width:100%}.ct-att.solo figcaption{font-size:14px;margin-top:3mm}
 .ct-att .im.id{height:auto;aspect-ratio:85.6/54}.ct-att .im.tall{height:110mm}
 .ct-att img{max-width:100%;max-height:100%;object-fit:contain}
 .ct-att figcaption{font-size:12px;color:#555;margin-top:1mm}
@@ -718,9 +718,10 @@ async function blockDocx(b, ctx) {
       const cell = async (p, mw, mh) => { const [w, h] = fit(await imgSize(p.url), mw, mh); return cellX(half, P(ctx.wr.drawing(ctx.wr.addImage(p.url), w, h), { jc: 'center' }) + cap(p)); };
       const grid = async (list, mw, mh) => { const rows = []; for (let i = 0; i < list.length; i += 2) rows.push((await cell(list[i], mw, mh)) + (list[i + 1] ? await cell(list[i + 1], mw, mh) : cellX(half, P('')))); return rows.length ? tableX([half, W - half], rows) : ''; };
       const ids = b.ids.length === 1 ? tableX([W], [cellX(W, P(ctx.wr.drawing(ctx.wr.addImage(b.ids[0].url), ...fit(await imgSize(b.ids[0].url), 82, 54)), { jc: 'center' }) + cap(b.ids[0]))]) : await grid(b.ids, 82, 54);
-      // รูปเดียวเต็มความกว้าง (แผนผัง): เว้นลงมาให้รูปอยู่กลางหน้า
-      const mid = b.tall && b.photos.length === 1 ? Math.max(6, 100 - fit(await imgSize(b.photos[0].url), 168, 198)[1] / 2) * 56.7 : 0;
-      return P(runX({ t: b.title, b: 1, u: 1, sz: 38 }), { jc: 'center', after: Math.round(mid) || 120 }) + ids
+      // รูปเดียวเต็มความกว้าง (แผนผัง): เว้นลงมาให้หัวข้อและรูปอยู่ด้วยกันกลางหน้า
+      const mid = b.tall && b.photos.length === 1 ? Math.max(0, 85 - fit(await imgSize(b.photos[0].url), 168, 198)[1] / 2) * 56.7 : 0;
+      // Word ไม่นับระยะก่อนย่อหน้าที่ต้นหน้า จึงใช้ย่อหน้าว่างดันลงมา
+      return (mid ? P('', { after: Math.round(mid) }) : '') + P(runX({ t: b.title, b: 1, u: 1, sz: 38 }), { jc: 'center', after: b.tall && b.photos.length === 1 ? 454 : 120 }) + ids
         + (b.tall && b.photos.length === 1 ? P(ctx.wr.drawing(ctx.wr.addImage(b.photos[0].url), ...fit(await imgSize(b.photos[0].url), 168, 198)), { jc: 'center', after: 120 }) + cap(b.photos[0]) : await grid(b.photos, 82, b.tall ? 105 : 72));
     }
   }
