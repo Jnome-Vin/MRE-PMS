@@ -11,6 +11,8 @@ import { decodeQR, parseSlipQR, imageHash, slipUses, contractSlipUses, readSlipS
 
 const STAGES = [['book', '1️⃣ เงินจอง'], ['sign', '2️⃣ เงิน ณ วันทำสัญญา']];
 const NAME = { book: 'เงินจอง', sign: 'เงิน ณ วันทำสัญญา' };
+// ชื่อผู้ให้เช่าแบบย่อ เช่นเดียวกับในสลิปธนาคาร: "บริษัท ก จำกัด" → "บจก. ก"
+const shortCo = s => String(s || '').trim().replace(/^บริษัท\s*(.+?)\s*จำกัด$/, 'บจก. $1');
 const today = () => new Date().toLocaleDateString('sv');
 export const emptyPays = p => ({ book: (p?.book || []).map(x => ({ ...x })), sign: (p?.sign || []).map(x => ({ ...x })), short: p?.short || '', wht: p?.wht || '', over: p?.over || '', overNote: p?.overNote || '' });
 
@@ -40,7 +42,7 @@ export function payPanel({ el, C, tenantId, docSrc, putDoc, changed }) {
         <div data-pnote>${note[e.id] || ''}</div>` : ''}
       <div class="g2"><div><label class="l">จำนวนเงิน (บาท) *</label><input class="f-red ${a('amount')}" data-pk="amount" inputmode="decimal" value="${esc(e.amount ?? '')}"></div>
         <div><label class="l">วันที่รับเงิน *</label><input class="f-blue ${a('date')}" data-pk="date" type="date" max="${today()}" value="${esc(e.date || '')}"></div>
-        ${tr ? `<div class="full"><label class="l">ชื่อบัญชีที่รับโอน (ตามสลิป) *</label><input class="f-blue ${a('payee')}" data-pk="payee" value="${esc(e.payee || '')}" placeholder="ดูชื่อบัญชีปลายทางในสลิป"></div>` : ''}
+        ${tr ? `<div class="full"><label class="l">ชื่อบัญชีที่รับโอน (ตามสลิป) *</label><input class="f-blue ${a('payee')}" data-pk="payee" value="${esc(e.payee || '')}" placeholder="ดูชื่อบัญชีปลายทางในสลิป">${M.property().legalName ? `<button type="button" class="btn sm" data-ppay style="margin-top:4px;white-space:normal" ${e.payee?.trim() ? 'hidden' : ''}>✓ ในสลิปเป็นชื่อ ${esc(shortCo(M.property().legalName))} — กดเพื่อใส่</button>` : ''}</div>` : ''}
         <div class="full"><label class="l">${tr ? 'เลขอ้างอิง / หมายเหตุ' : 'หมายเหตุ'} (ไม่บังคับ)</label><input class="f-blue" data-pk="ref" value="${esc(e.ref || '')}"></div></div>
       <div data-pwarn></div></div>`;
   };
@@ -87,8 +89,9 @@ export function payPanel({ el, C, tenantId, docSrc, putDoc, changed }) {
       box.querySelectorAll('[data-pm]').forEach(b => b.onclick = () => { if (e.method === b.dataset.pm) return; if (e.slipId && !window.confirm('เปลี่ยนเป็นเงินสดจะเอาสลิปที่แนบออก ใช่ไหม?')) return;
         e.method = b.dataset.pm; for (const k of ['payee', 'slipId', 'slipRef', 'slipHash', 'read', 'auto', 'ack']) delete e[k]; delete note[e.id]; reading.delete(e.id); draw(); changed(); });
       box.querySelectorAll('[data-pk]').forEach(i => i.oninput = () => { const k = i.dataset.pk; e[k] = k === 'amount' ? i.value.replace(/,/g, '').trim() : i.value; if (k === 'amount') e.ack = false;
-        e.auto = (e.auto || []).filter(x => x !== k); i.classList.remove('rd-ok', 'rd-no'); warn(e, box.querySelector('[data-pwarn]')); touch(); });
+        e.auto = (e.auto || []).filter(x => x !== k); i.classList.remove('rd-ok', 'rd-no'); if (k === 'payee') { const b = box.querySelector('[data-ppay]'); if (b) b.hidden = !!i.value.trim(); } warn(e, box.querySelector('[data-pwarn]')); touch(); });
       const f = box.querySelector('[data-pslip]'); if (f) f.onchange = () => f.files[0] && attach(e, f.files[0]);
+      const pp = box.querySelector('[data-ppay]'); if (pp) pp.onclick = () => { e.payee = shortCo(M.property().legalName); e.auto = (e.auto || []).filter(x => x !== 'payee'); draw(); changed(); };
       const rr = box.querySelector('[data-pread]'); if (rr) rr.onclick = async () => { let u; try { u = fresh[e.slipId] || await docSrc(e.slipId); } catch {} if (u) readIn(e, e.slipId, u); else { note[e.id] = '<div class="err">เปิดรูปสลิปไม่ได้ กรุณาแนบใหม่</div>'; draw(); } };
       const img = box.querySelector('[data-pimg]'); if (img) { docSrc(e.slipId).then(u => { img.src = u; }); img.onclick = () => { const w = window.open(); if (w) w.document.write(`<img src="${img.src}" style="max-width:100%">`); }; }
       warn(e, box.querySelector('[data-pwarn]'));
@@ -164,5 +167,13 @@ export function payPanel({ el, C, tenantId, docSrc, putDoc, changed }) {
     }
   };
   draw();
+  // สัญญาที่บันทึกไว้ก่อนมีช่องชื่อบัญชี: อ่านชื่อจากสลิปที่แนบไว้ให้เอง (เฉพาะช่องที่ว่าง) อ่านไม่ออกให้ผู้ใช้กรอก
+  if (!C.legacy) (async () => {
+    for (const [, e] of all()) {
+      if (e.method !== 'โอนเงิน' || !e.slipId || e.payee?.trim()) continue;
+      const id = e.slipId; let u; try { u = await docSrc(id); } catch {}
+      if (u && el.isConnected && e.slipId === id && !e.payee?.trim() && !reading.has(e.id)) await readIn(e, id, u);
+    }
+  })();
   return { sum, draw, check, saveSlips };
 }

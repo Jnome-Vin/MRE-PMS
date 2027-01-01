@@ -232,7 +232,7 @@ const companyStreet = () => ADDR().replace(/^\s*(เลขที่\s*)?[\d/\-]+
 // ต่อท้ายข้อ 3: การรับเงินจองและเงิน ณ วันทำสัญญา (พิมพ์เฉพาะเมื่อบันทึกรับเงินแล้ว)
 function payLines(C) {
   const m = M.moveIn(C); if (!m || !(m.cash > 0)) return [];
-  const row = name => e => Number(e.amount) > 0 ? [['-', [T(`${name} วันที่ `), C_(fDate(e.date), 'blue'), T(` ชำระโดย${e.method === 'โอนเงิน' ? 'การโอนเงินเข้าบัญชี' : 'เงินสด'}`), ...(e.method === 'โอนเงิน' && has(e.payee) ? [T(' '), ...(String(e.payee).length < 40 ? [NW(C_(String(e.payee).trim(), 'blue'))] : [C_(String(e.payee).trim(), 'blue')])] : [])], C_(money2(e.amount), 'blue')]] : [];
+  const row = name => e => Number(e.amount) > 0 ? [['-', [T(`${name} วันที่ `), C_(fDate(e.date), 'blue'), T(` ชำระโดย${e.method === 'โอนเงิน' ? 'การโอนเงินเข้าบัญชี' : 'เงินสด'}`), ...(e.method === 'โอนเงิน' && has(e.payee) ? [T(' '), ...(String(e.payee).length < 40 ? [NW(C_(String(e.payee).trim(), 'blue'))] : [C_(String(e.payee).trim(), 'blue')])] : e.method === 'โอนเงิน' ? [T(' '), C_('(ยังไม่ได้กรอกชื่อบัญชี)', 'red')] : [])], C_(money2(e.amount), 'blue')]] : [];
   const signed = m.sign > 0, back = { transfer: 'ผู้ให้เช่าโอนคืนให้แก่ผู้เช่า', cash: 'ผู้ให้เช่าคืนเป็นเงินสดให้แก่ผู้เช่า', other: 'เป็นค่า' + String(C.pays.overNote || '').trim() }[C.pays.over];
   return [
     { k: 'p', in: 1, runs: [T('ในการทำสัญญานี้ ผู้เช่าต้องชำระเงินประกันตามข้อ 3. จำนวน '), NW(C_(money2(m.dep), 'red'), T(' บาท')), T(' และค่าเช่าเดือนแรกจำนวน '), NW(C_(money2(m.rent), 'red'), T(' บาท')), T(' รวมเป็นเงิน '), NW(C_(money2(m.due), 'red'), T(' บาท')), T(' โดยผู้ให้เช่าได้รับชำระแล้ว ดังนี้')] },
