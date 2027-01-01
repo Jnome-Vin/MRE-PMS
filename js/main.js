@@ -38,7 +38,8 @@ export const nav = {
 async function boot() {
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     // เวอร์ชันใหม่ติดตั้งเสร็จ → โหลดหน้าใหม่ครั้งเดียวให้ใช้ไฟล์ใหม่ทันที
-    const hadController = !!navigator.serviceWorker.controller;
+    // Ctrl+Shift+R ทำให้ controller ว่าง จึงดูจากการติดตั้งเดิมด้วย
+    const hadController = !!navigator.serviceWorker.controller || !!(await navigator.serviceWorker.getRegistration().catch(() => null))?.active;
     let reloaded = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});

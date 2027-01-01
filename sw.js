@@ -1,7 +1,7 @@
 // Service worker: เก็บไฟล์แอปไว้ในเครื่องเพื่อเปิดใช้งานได้แม้ไม่มีอินเทอร์เน็ต
 // มีเน็ต → ดึงไฟล์ล่าสุดจาก server เสมอ (ได้เวอร์ชันใหม่ทันที) / ไม่มีเน็ตหรือช้าเกิน 4 วินาที → ใช้ไฟล์ในเครื่อง
 // เมื่อแก้ไฟล์ในแอป ให้เปลี่ยน VERSION ด้วย
-const VERSION = 'reapms-8ab831b8-v1.5.6-2701020130';
+const VERSION = 'reapms-8ab831b8-v1.5.7-2701020230';
 const SHELL = [
   './', 'index.html', 'site.js', 'js/core/layout.js', 'js/core/security.js', 'js/core/access.js', 'js/modules/audit.js', 'js/modules/lock.js', 'manifest.webmanifest', 'icons/icon.svg', 'css/app.css', 'assets/logo.png', 'assets/brand-logo.png', 'assets/signature.png', 'assets/payment-qr.png',
   'assets/nav/dashboard.png', 'assets/nav/floorplan.png', 'assets/nav/parking.png', 'assets/nav/billing.png', 'assets/nav/tenants.png', 'assets/nav/reports.png', 'assets/nav/users.png',
@@ -11,11 +11,17 @@ const SHELL = [
   'js/modules/billing.js', 'js/modules/tenants.js', 'js/modules/reports.js', 'js/modules/birthdays.js', 'js/modules/users.js', 'js/modules/settings.js', 'js/modules/contract.js',
 ];
 
+// GitHub Pages เก็บไฟล์เก่าไว้ที่ server ปลายทางได้ถึง 10 นาที → ใส่เลขรุ่นต่อท้าย URL เพื่อให้ได้ไฟล์ตรงรุ่นเสมอ ไม่ปนรุ่นเก่า
+const fresh = u => { const x = new URL(u, self.registration.scope); x.searchParams.set('v', VERSION); return x.href; };
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(c => Promise.all(SHELL.map(async u => {
+    const res = await fetch(fresh(u), { cache: 'reload' });
+    if (!res.ok) throw new Error(u + ' ' + res.status);
+    await c.put(u, res);
+  }))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION && k.startsWith('reapms-8ab831b8-')   /* ล้างเฉพาะแคชของ MRE ไม่แตะแอปอื่นที่อยู่โดเมนเดียวกัน */).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
@@ -26,13 +32,13 @@ self.addEventListener('fetch', e => {
     const cache = await caches.open(VERSION);
     try {
       const res = await Promise.race([
-        fetch(e.request, same ? { cache: 'no-cache' } : undefined),
+        same ? fetch(fresh(e.request.url), { cache: 'no-cache' }) : fetch(e.request),
         new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 4000)),
       ]);
       if (res.ok) cache.put(e.request, res.clone());
       return res;
     } catch {
-      return (await caches.match(e.request, { ignoreSearch: true })) || Response.error();
+      return (await cache.match(e.request, { ignoreSearch: true })) || (await caches.match(e.request, { ignoreSearch: true })) || Response.error();
     }
   })());
 });
