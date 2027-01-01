@@ -19,7 +19,7 @@ const PN = en => { const p = M.property(); return (en ? p.nameEn || p.name : (p.
 const ADDR = en => { const p = M.property(); return (en ? p.addressEn || p.address : p.address) || ''; };
 const BANK = en => M.property().bankText || (en ? 'the bank account notified by the Lessor' : 'บัญชีธนาคารที่ผู้ให้เช่าแจ้งไว้');
 const WIFI = () => M.property().wifi ? 'Wifi password: ' + M.property().wifi : '';
-const COLOR = { blue: '0070C0', red: 'EE0000', lblue: '4472C4', orange: 'ED7D31', head: '1F4E79', gray: '7A8A9A' };
+const COLOR = { blue: '0070C0', red: 'EE0000', lblue: '4472C4', orange: 'ED7D31', head: '1F4E79', gray: '7A8A9A', seal: 'A6A6A6' };
 const TH_M = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
 const EN_M = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const fDate = (iso, en) => { if (!iso) return ''; const [y, m, d] = String(iso).split('-').map(Number); return y ? (en ? `${d} ${EN_M[m - 1]} ${y}` : `${d} ${TH_M[m - 1]} ${y + 543}`) : ''; };
@@ -257,7 +257,8 @@ function contentWH(C, x) {
     : [NW(V(C.tenantName, 'blue', 40)), T(' เลขประจำตัวประชาชน '), NW(V(C.tenantTaxId, 'blue', 22)), T(' อยู่บ้านเลขที่ '), V(C.tenantAddress, 'blue', 60), ...px];
   return [
     { k: 'title', title: 'สัญญาเช่าคลังสินค้า', room: whRooms(C) },
-    { k: 'row2', l: [B('เลขที่สัญญา : '), { ...V(C.contractNo, 'blue', 20), b: 1 }], r: [T('วันที่ '), V(fDate(C.date), 'blue', 24)], sp: 1 },
+    { k: 'row2', l: [], r: [T('วันที่ '), V(fDate(C.date), 'blue', 24)], sp: 1 },
+    { k: 'row2', l: [B('เลขที่สัญญา : '), { ...V(C.contractNo, 'blue', 20), b: 1 }], r: [], line: 1 },
     { k: 'p', runs: [T('ทำที่ ' + ADDR())] },
     { k: 'p', in: 1, sp: 1, runs: [T('สัญญานี้ทำขึ้นระหว่าง ' + PN() + (p.taxId ? ' เลขประจำตัวผู้เสียภาษี ' + p.taxId : '') + ' สำนักงานใหญ่ตั้งอยู่เลขที่ ' + ADDR() + ' โดย '), NW(V(C.lessorSigner, 'blue', 30)),
       T(' กรรมการผู้มีอำนาจลงนาม ซึ่งต่อไปในสัญญาเรียกว่า “ผู้ให้เช่า” ฝ่ายหนึ่ง กับ '), ...lessee, T(' ซึ่งต่อไปจะเรียกว่า “ผู้เช่า” อีกฝ่ายหนึ่ง คู่สัญญาทั้งสองฝ่ายตกลงทำ “สัญญาเช่า” โดยมีเงื่อนไขและรายละเอียดที่สำคัญดังต่อไปนี้')] },
@@ -317,7 +318,7 @@ function contentWH(C, x) {
     { k: 'p', in: 1, sp: 1, runs: [B('ข้อที่ 17. '), T('บุคคล รถยนต์ หรืออื่นใดที่เข้ามารับ-ส่งสินค้าหรือติดต่อกับผู้เช่า หากได้ทำความเสียหายให้กับอาคาร สิ่งปลูกสร้าง หรือสินทรัพย์ของผู้ให้เช่า ให้เป็นความรับผิดชอบของผู้เช่าในการดำเนินการให้คืนสู่สภาพเดิมโดยเร็ว')] },
     { k: 'p', in: 1, sp: 1, runs: [B('ข้อที่ 18. '), T('ในกรณีที่ข้อตกลงส่วนใดส่วนหนึ่งของสัญญาฉบับนี้ตกเป็นโมฆะ หรือใช้บังคับไม่ได้ตามกฎหมาย หรือไม่สมบูรณ์ไม่ว่าด้วยเหตุประการใด ๆ ให้ถือว่าข้อตกลงในส่วนอื่น ๆ ยังคงมีผลบังคับใช้ผูกพันคู่สัญญา')] },
     { k: 'p', in: 1, sp: 1, runs: [T('สัญญาฉบับนี้ได้ทำขึ้นเป็นสองฉบับ มีข้อความถูกต้องตรงกัน คู่สัญญาได้อ่านและเข้าใจข้อความในสัญญาฉบับนี้โดยตลอดแล้ว เพื่อเป็นหลักฐานคู่สัญญาจึงได้ลงลายมือชื่อและประทับตรา (ถ้ามี) ไว้เป็นสำคัญ ณ วัน เดือน ปี ที่ระบุไว้ข้างต้น')] },
-    { k: 'sign', roomy: 1, sg: 'ลงชื่อ', roles: ['ผู้ให้เช่า', 'ผู้เช่า', 'พยาน', 'พยาน'], paren: [1, 1, 1, 1],
+    { k: 'sign', roomy: 1, seals: [1, co ? 1 : 0], sg: 'ลงชื่อ', roles: ['ผู้ให้เช่า', 'ผู้เช่า', 'พยาน', 'พยาน'], paren: [1, 1, 1, 1],
       names: [C.lessorSigner, C.proxy ? C.proxyName : co ? C.tenantSigner : C.tenantName, C.witness1, C.witness2],
       subs: [PN(), C.proxy ? `ผู้รับมอบอำนาจ${co ? ' ' + C.tenantName : ''}` : co ? C.tenantName : '', '', ''] },
     ...meterBlocks(C),
@@ -446,7 +447,9 @@ const CSS = `
 .nw{white-space:nowrap}
 .ct-qr{display:flex;justify-content:center;margin:8px 0}.ct-qr img{height:46mm}
 .ct-sign{display:grid;grid-template-columns:1fr 1fr;gap:12mm 14mm;text-align:left}
-.ct-sign.roomy{margin:18mm 0 9mm;row-gap:20mm}
+.ct-sign.roomy{margin:42mm 0 9mm;row-gap:20mm}
+.ct-seal{grid-column:1/-1;text-align:center;color:#a6a6a6;font-size:19px;font-weight:700;height:24mm}
+.ct-body.tight{line-height:1.66}.ct-body.tight .gap{margin-top:9px}
 .ct-sg{display:grid;grid-template-columns:auto 1fr 18mm;column-gap:2mm;row-gap:1.5mm;align-items:end}
 .ct-pg.en .ct-sg{grid-template-columns:auto 1fr 21mm}
 .ct-sg .dl{border-bottom:1.6px dotted #333;height:1.1em;margin-bottom:.35em}.ct-sg .sn{text-align:center;min-height:1.6em;white-space:nowrap}
@@ -497,7 +500,7 @@ const runsHtml = (rs, j) => rs.map(r => runHtml(r, j)).join('');
 function blockHtml(b, ctx) {
   switch (b.k) {
     case 'title': return `<div class="ct-title"><u>${esc(b.title)}</u><div class="ct-room">${esc(b.room || '')}</div></div>`;
-    case 'row2': return `<div class="ct-row2"${b.sp ? ' style="margin-top:14px"' : ''}><span>${runsHtml(b.l)}</span><span>${runsHtml(b.r)}</span></div>`;
+    case 'row2': return `<div class="ct-row2"${b.line ? ' style="margin-top:1.75em"' : b.sp ? ' style="margin-top:14px"' : ''}><span>${runsHtml(b.l)}</span><span>${runsHtml(b.r)}</span></div>`;
     case 'p': { const j = !b.center && !ctx.en;
       return `<p class="${[b.in ? 'in' : '', b.ind ? 'ind' : '', b.sp ? 'gap' : '', b.center ? 'ctr' : '', j ? 'j' : ''].join(' ')}">${runsHtml(b.runs, j)}</p>`; }
     case 'rate': return `<div class="ct-rate"><span>${esc(b.a)}</span><span>${esc(b.b)}</span></div>`;
@@ -509,7 +512,7 @@ function blockHtml(b, ctx) {
     case 'sign': {
       const PAREN = b.paren || [1, 0, 1, 1];   // ใส่วงเล็บชื่อผู้ลงนาม (สัญญาห้องพัก: ชื่อผู้ให้เช่าไม่มีวงเล็บ)
       const one = i => { const name = b.names[i], sub = b.subs?.[i];
-        return `<div class="ct-sg"><span>${esc(b.sg)}</span><span class="dl"></span><span>${esc(b.roles[i])}</span><span></span><span class="sn">${PAREN[i] ? `(${name ? `<span class="c-blue">${esc(name)}</span>` : `<span class="dots">${'.'.repeat(34)}</span>`})` : esc(name)}</span><span></span>${sub ? `<span></span><span class="sn">${esc(sub)}</span><span></span>` : ''}</div>`; };
+        return `<div class="ct-sg">${b.seals && i < 2 ? `<span class="ct-seal">${b.seals[i] ? 'ตราประทับ' : ''}</span>` : ''}<span>${esc(b.sg)}</span><span class="dl"></span><span>${esc(b.roles[i])}</span><span></span><span class="sn">${PAREN[i] ? `(${name ? `<span class="c-blue">${esc(name)}</span>` : `<span class="dots">${'.'.repeat(34)}</span>`})` : esc(name)}</span><span></span>${sub ? `<span></span><span class="sn">${esc(sub)}</span><span></span>` : ''}</div>`; };
       return `<div class="ct-sign${b.roomy ? ' roomy' : ''}">${[0, 1, 2, 3].map(one).join('')}</div>`;
     }
     case 'meters': return `<div class="ct-row2" style="padding:0 ${ctx.en ? 6 : 12}mm"><span>${runsHtml(b.l)}</span><span>${runsHtml(b.r)}</span></div>`;
@@ -547,19 +550,30 @@ async function refit(pages, ctx) {
   document.body.appendChild(host);
   try {
     const pg = host.querySelector('.ct-pg'), top = host.querySelector('.ct-body').getBoundingClientRect().top - pg.getBoundingClientRect().top;
-    const room = pg.getBoundingClientRect().height * (297 - 12) / 297 - top, hs = [...host.querySelectorAll('[data-b]')].map(e => e.getBoundingClientRect().height);
+    const room = pg.getBoundingClientRect().height * (297 - 12) / 297 - top, els = [...host.querySelectorAll('[data-b]')], tall = () => els.map(e => e.getBoundingClientRect().height), hs = tall();
+    host.querySelector('.ct-body').classList.add('tight'); const ts = tall();
     // ตารางหรือรายการต้องอยู่หน้าเดียวกับข้อความนำ
-    const units = []; run.flatMap(p => p.blocks).forEach((b, k) => { const pv = units[units.length - 1]?.blocks.at(-1), lead = pv?.k === 'p' && pv.runs.reduce((a, x) => a + (x.t || '').length, 0) < 80;   // หัวข้อสั้นต้องอยู่กับเนื้อหาถัดไป
-      if ((['p', 'grid'].includes(b.k) && !lead) || !units.length) units.push({ blocks: [b], h: hs[k] }); else { const u = units[units.length - 1]; u.blocks.push(b); u.h += hs[k]; } });
-    const out = []; let used = Infinity;
-    for (const u of units) { if (used + u.h > room) { out.push({ fill: false, blocks: [] }); used = 0; } out[out.length - 1].blocks.push(...u.blocks); used += u.h; }
+    const units = []; run.flatMap(p => p.blocks).forEach((b, k) => { const pv = units[units.length - 1]?.blocks.at(-1), txt = x => flat(x.runs).map(r => r.t || '').join('').trim(), pt = pv?.k === 'p' ? txt(pv) : '',
+        // หัวข้อต้องอยู่กับเนื้อหาถัดไป (ข้อสั้น ๆ ที่จบในตัว เช่น ข้อที่ 11 ไม่ใช่หัวข้อ)
+        lead = pt && ((b.k === 'p' && /^\d+\.1\s/.test(txt(b))) || (b.k !== 'grid' && /(ดังนี้|ต่อไปนี้)$/.test(pt)) || (pt.length < 80 && !/^ข้อที่/.test(pt)));
+      if ((['p', 'grid'].includes(b.k) && !lead) || !units.length) units.push({ blocks: [b], h: hs[k], t: ts[k] }); else { const u = units[units.length - 1]; u.blocks.push(b); u.h += hs[k]; u.t += ts[k]; } });
+    // max = ความสูงของข้อที่ยอมกระชับบรรทัดเพื่อดึงขึ้นมา
+    const lay = max => { const out = []; let used = Infinity, usedT = Infinity;
+    for (const u of units) {
+      const cur = out[out.length - 1];
+      // ข้อสั้น (ไม่เกิน 2 บรรทัด) ที่เกินหน้าเพียงเล็กน้อย: กระชับบรรทัดของหน้านั้น ให้อยู่หน้าเดียวกับข้อก่อนหน้า
+      if (used + u.h > room) { if (u.h < max && usedT + u.t <= room) cur.tight = true; else { out.push({ fill: false, blocks: [] }); used = usedT = 0; } }
+      out[out.length - 1].blocks.push(...u.blocks); used += u.h; usedT += u.t;
+    }
+    return out; };
+    const a = lay(70), c = lay(220), out = c.length < a.length ? c : a;   // กระชับมากขึ้นเฉพาะเมื่อประหยัดได้ทั้งหน้า
     return [...out, ...pages.slice(run.length)];
   } finally { host.remove(); }
 }
 export async function pagesHtml(doc) {
   const [wm, qr] = await Promise.all([asset('brand'), asset('qr')]);
   const ctx = { qr, en: doc.en, wh: doc.wh };
-  return (await refit(pagesOf(doc.blocks), ctx)).map(p => `<div class="ct-pg ${doc.en ? 'en' : ''}">${wm ? `<img class="wm" src="${wm}" alt="">` : ''}${headHtml(doc.en)}<div class="ct-body${p.fill ? ' fill' : ''}">${p.blocks.map(b => blockHtml(b, ctx)).join('')}</div><div class="ct-ft"></div></div>`).join('');
+  return (await refit(pagesOf(doc.blocks), ctx)).map(p => `<div class="ct-pg ${doc.en ? 'en' : ''}">${wm ? `<img class="wm" src="${wm}" alt="">` : ''}${headHtml(doc.en)}<div class="ct-body${p.fill ? ' fill' : ''}${p.tight ? ' tight' : ''}">${p.blocks.map(b => blockHtml(b, ctx)).join('')}</div><div class="ct-ft"></div></div>`).join('');
 }
 const SARABUN = 'https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap';
 export const docStyle = () => `<link href="${SARABUN}" rel="stylesheet"><style>${CSS}</style>`;
@@ -636,7 +650,7 @@ async function blockDocx(b, ctx) {
   switch (b.k) {
     case 'title': return tableX([2400, 4839, 2400], [cellX(2400, P('')) + cellX(4839, P(runX({ t: b.title, b: 1, u: 1, sz: 42 }), { jc: 'center' }), { vAlign: 'center' }) +
       cellX(2400, P(runX({ t: b.room || '', b: 1, c: 'red', sz: 42 }), { jc: 'center', before: 60, after: 60 }), { border: 1, vAlign: 'center' })]);
-    case 'row2': return P(flat(b.l).map(runX).join('') + tab() + flat(b.r).map(runX).join(''), { tabs: TABS([TW, 'right']), before: b.sp ? 240 : 0 });
+    case 'row2': return P(flat(b.l).map(runX).join('') + tab() + flat(b.r).map(runX).join(''), { tabs: TABS([TW, 'right']), before: b.line ? 440 : b.sp ? 240 : 0 });
     case 'p': return P(flat(b.runs).map(runX).join(''), { jc: b.center ? 'center' : jc, first: b.in ? 680 : 0, ind: b.ind ? 680 : 0, before: b.sp ? 200 : 0 });
     case 'rate': return P(runX({ t: b.a }) + tab() + runX({ t: b.b }), { ind: 680, tabs: TABS([2400]) });
     case 'items': return b.rows.map(([n, r, a]) => P(runX({ t: n }) + tab() + flat(r).map(runX).join('') + tab() + runX({ t: b.word }) + tab() + runX(a) + tab() + runX({ t: b.unit }),
@@ -651,7 +665,9 @@ async function blockDocx(b, ctx) {
       const half = Math.floor(W / 2), roleW = en ? 1300 : 1050;
       const PAREN = b.paren || [1, 0, 1, 1];
       const one = i => { const role = b.roles[i], name = b.names[i], paren = PAREN[i], sub = b.subs?.[i];
-        return P(runX({ t: b.sg + ' ' }) + tab() + runX({ t: ' ' + role }), { tabs: TABS([half - roleW - 300, 'left', 'dot']), before: b.roomy ? 1000 : 480 }) +
+        const seal = b.seals && i < 2;
+        return (seal ? P(runX({ t: b.seals[i] ? 'ตราประทับ' : ' ', b: 1, c: 'seal', sz: 36 }), { jc: 'center', before: 2200 }) : '') +
+          P(runX({ t: b.sg + ' ' }) + tab() + runX({ t: ' ' + role }), { tabs: TABS([half - roleW - 300, 'left', 'dot']), before: seal ? 900 : b.roomy ? 1000 : 480 }) +
           P(paren ? (name ? runX({ t: '(' }) + runX({ t: name, c: 'blue' }) + runX({ t: ')' }) : runX({ t: '(' + '.'.repeat(34) + ')', dots: 1 })) : runX({ t: name }), { jc: 'center', ind: 0, after: sub ? 0 : 360 }) +
           (sub ? P(runX({ t: sub }), { jc: 'center', after: 360 }) : ''); };
       return tableX([half, W - half], [cellX(half, one(0)) + cellX(W - half, one(1)), cellX(half, one(2)) + cellX(W - half, one(3))]);
