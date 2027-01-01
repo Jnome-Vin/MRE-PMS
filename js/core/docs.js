@@ -78,13 +78,13 @@ export async function docHtml(b, { type = 'invoice', lang = M.langOf(b), payment
   </tr></table>
   <div class="rule"></div>
   <table class="info">
-    <tr><td class="k">${t.room} :</td><td>${esc(b.room)}</td></tr>
+    <tr><td class="k">${t.room} :</td><td>${esc(b.rooms?.length > 1 ? M.roomsText(b.rooms) : b.room)}</td></tr>
     <tr><td class="k">${t.name} :</td><td>${esc(b.tenantName || '')}</td></tr>
     <tr><td class="k">${t.date} :</td><td>${now.getDate()}/${now.getMonth() + 1}/${now.getFullYear()}<span style="display:inline-block;width:80px"></span>${now.toTimeString().slice(0, 8)}</td></tr>
   </table>
   <table class="items"><thead><tr><th class="f">${t.item}</th><th style="width:105px">${t.qty}</th><th style="width:110px">${t.price}</th><th style="width:120px">${t.amount}</th></tr></thead><tbody>
     <tr class="sp"><td class="f"></td><td></td><td></td><td></td></tr>
-    ${lines.map(l => `<tr><td class="f"><span style="display:inline-block;min-width:110px">${esc(l.label)}</span>${esc(l.sub || '')}</td><td class="c">${l.qty ?? ''}</td><td class="n">${l.price != null ? fmt2(l.price) : ''}</td><td class="n">${fmt2(l.amount)}</td></tr>`).join('')}
+    ${lines.map(l => `<tr><td class="f"><span style="display:inline-block;min-width:110px;margin-right:8px">${esc(l.label)}</span>${esc(l.sub || '')}</td><td class="c">${l.qty ?? ''}</td><td class="n">${l.price != null ? fmt2(l.price) : ''}</td><td class="n">${fmt2(l.amount)}</td></tr>`).join('')}
     <tr class="sp"><td class="f"></td><td></td><td></td><td></td></tr>
     ${type === 'receipt' && (c.paid !== c.total || payment?.wht) ? `<tr class="tot"><td class="f" style="text-align:center" colspan="2"></td><td class="c">${t.total}</td><td class="n">${fmt2(c.total)}</td></tr>` : ''}
     ${type === 'receipt' && payment?.wht ? `<tr class="tot"><td class="f" style="text-align:center" colspan="2"></td><td class="c">${lang === 'en' ? 'Withholding tax' : 'หัก ณ ที่จ่าย'}</td><td class="n">${fmt2(payment.wht)}</td></tr>` : ''}

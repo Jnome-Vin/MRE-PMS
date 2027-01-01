@@ -19,12 +19,13 @@ const TAG = { paid: ['paid', 'check', 'ชำระแล้ว'], due: ['due', 
 // ---------- ข้อมูล ----------
 // คลังที่ควรมีบิลในเดือนนั้น: คลังที่มีผู้เช่า + คลังชนิดพิเศษ + คลังที่มีบิลอยู่แล้ว (เหมือนหน้าออกบิล)
 export function incomeData(period) {
-  const expected = M.rooms().filter(r => r.kind !== 'room' || M.tenantOf(r.id) || db.get('bills', M.billId(period, r.id)));
+  const billOf = r => { const b = M.syncDraft(db.get('bills', M.billId(period, r.id))); return M.absorbedDraft(b) ? null : b; };
+  const expected = M.rooms().filter(r => billOf(r) || (!M.isJoinedRoom(r.id) && (r.kind !== 'room' || M.tenantOf(r.id))));
   const issued = M.billsOf(period).filter(b => b.status !== 'draft');
   const rows = [], internal = [], unbilled = [];
   let metered = 0;
   for (const r of expected) {
-    const b = db.get('bills', M.billId(period, r.id));
+    const b = billOf(r);
     if (b && (b.status !== 'draft' || M.calcBill(b).ready)) metered++;
     if (!b || b.status === 'draft') unbilled.push({ room: r.id, tenantName: b?.tenantName || M.tenantOf(r.id)?.name || r.label || '', metered: !!b && M.calcBill(b).ready });
   }

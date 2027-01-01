@@ -187,6 +187,8 @@ function contentEN(C, x) {
 
 // ---------- สัญญาเช่าคลังสินค้า (โครงการประเภท "คลัง/โกดัง") — ตามแบบสัญญาเช่าคลังของเจ้าของ 18 ข้อ ----------
 export const WH = SITE.kind === 'warehouse';
+// เลขที่คลังในสัญญา: คลังหลัก + คลังร่วม เช่น "288, 288/1 และ 288-AB"
+export const whRooms = C => M.roomsText([C.room, ...(C.extraRooms || [])]);
 const isoOf = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const oneYearEnd = start => { const [y, m, d] = String(start).split('-').map(Number); if (!y) return ''; const e = new Date(y + 1, m - 1, d); e.setDate(e.getDate() - 1); return isoOf(e); };
 // ค่าไฟขั้นต่ำ 0–20 หน่วย (บาท) ตามตารางในสัญญาเดิม · ตั้งแต่ 21 หน่วยคิดตามอัตราปกติ
@@ -196,7 +198,8 @@ export function defaultsWH(t) {
   const iso = isoOf(new Date()), start = t.since || iso, last = M.readings(t.room)[0];
   const prev = db.all('tenants').map(x => x.contract).filter(c => c && c.kind === 'wh').sort((a, b) => String(b.savedAt).localeCompare(String(a.savedAt)))[0] || {};
   return {
-    kind: 'wh', lang: 'th', date: iso, contractNo: '', room: t.room, area: room.area ? String(room.area) : '',
+    kind: 'wh', lang: 'th', date: iso, contractNo: '', room: t.room, extraRooms: [...(t.extraRooms || [])],
+    area: String(M.roomsOfTenant(t).reduce((a, id) => a + (Number(db.get('rooms', id)?.area) || 0), 0) || ''),
     tenantType: t.taxId || !t.idNo ? 'company' : 'person', tenantName: t.name || '', tenantTaxId: t.taxId || t.idNo || '', tenantAddress: t.address || '',
     tenantSigner: t.signer || '', phone: t.phone || '',
     lessorSigner: p.signer || prev.lessorSigner || '', witness1: prev.witness1 || '', witness2: '',
@@ -234,12 +237,12 @@ function contentWH(C, x) {
     ? [NW(V(C.tenantName, 'blue', 40)), T(' เลขประจำตัวผู้เสียภาษี '), NW(V(C.tenantTaxId, 'blue', 22)), T(' สำนักงานใหญ่ตั้งอยู่เลขที่ '), V(C.tenantAddress, 'blue', 60), ...(C.proxy ? px : [T(' โดย ')]), NW(V(C.tenantSigner, 'blue', 30)), T(' กรรมการผู้มีอำนาจลงนาม')]
     : [NW(V(C.tenantName, 'blue', 40)), T(' เลขประจำตัวประชาชน '), NW(V(C.tenantTaxId, 'blue', 22)), T(' อยู่บ้านเลขที่ '), V(C.tenantAddress, 'blue', 60), ...px];
   return [
-    { k: 'title', title: 'สัญญาเช่าคลังสินค้า', room: C.room },
+    { k: 'title', title: 'สัญญาเช่าคลังสินค้า', room: whRooms(C) },
     { k: 'row2', l: [B('เลขที่สัญญา : '), { ...V(C.contractNo, 'blue', 20), b: 1 }], r: [T('วันที่ '), V(fDate(C.date), 'blue', 24)], sp: 1 },
     { k: 'p', runs: [T('ทำที่ ' + ADDR())] },
     { k: 'p', in: 1, sp: 1, runs: [T('สัญญานี้ทำขึ้นระหว่าง ' + PN() + (p.taxId ? ' เลขประจำตัวผู้เสียภาษี ' + p.taxId : '') + ' สำนักงานใหญ่ตั้งอยู่เลขที่ ' + ADDR() + ' โดย '), NW(V(C.lessorSigner, 'blue', 30)),
       T(' กรรมการผู้มีอำนาจลงนาม ซึ่งต่อไปในสัญญาเรียกว่า “ผู้ให้เช่า” ฝ่ายหนึ่ง กับ '), ...lessee, T(' ซึ่งต่อไปจะเรียกว่า “ผู้เช่า” อีกฝ่ายหนึ่ง คู่สัญญาทั้งสองฝ่ายตกลงทำ “สัญญาเช่า” โดยมีเงื่อนไขและรายละเอียดที่สำคัญดังต่อไปนี้')] },
-    { k: 'p', in: 1, sp: 1, runs: [B('ข้อที่ 1. '), T('ผู้ให้เช่าตกลงให้เช่า และผู้เช่าตกลงเช่าอาคารคลังสินค้าซึ่งตั้งอยู่ ณ เลขที่ '), C_(C.room, 'red'), T(' ' + siteStreet() + ' เนื้อที่คลังสินค้าโดยประมาณ '), V(C.area, 'red', 8, money), T(' ตารางเมตร ถนนทางเข้า - ออก และลานจอดรถผู้เช่าสามารถใช้ได้ รายละเอียดปรากฏแผนผังบริเวณแนบท้ายสัญญานี้ (เอกสารที่ 1) ซึ่งถือว่าเป็นส่วนหนึ่งของสัญญาเช่าฉบับนี้ ด้วยกำหนดระยะเวลาการเช่า นับตั้งแต่วันที่ '), NW(V(fDate(C.start), 'red', 22)), T(' และสิ้นสุดสัญญาวันที่ '), NW(V(fDate(C.end), 'red', 22))] },
+    { k: 'p', in: 1, sp: 1, runs: [B('ข้อที่ 1. '), T('ผู้ให้เช่าตกลงให้เช่า และผู้เช่าตกลงเช่าอาคารคลังสินค้าซึ่งตั้งอยู่ ณ เลขที่ '), C_(whRooms(C), 'red'), T(' ' + siteStreet() + ' เนื้อที่คลังสินค้าโดยประมาณ '), V(C.area, 'red', 8, money), T(' ตารางเมตร ถนนทางเข้า - ออก และลานจอดรถผู้เช่าสามารถใช้ได้ รายละเอียดปรากฏแผนผังบริเวณแนบท้ายสัญญานี้ (เอกสารที่ 1) ซึ่งถือว่าเป็นส่วนหนึ่งของสัญญาเช่าฉบับนี้ ด้วยกำหนดระยะเวลาการเช่า นับตั้งแต่วันที่ '), NW(V(fDate(C.start), 'red', 22)), T(' และสิ้นสุดสัญญาวันที่ '), NW(V(fDate(C.end), 'red', 22))] },
     { k: 'p', in: 1, runs: [T('เมื่อครบกำหนดระยะเวลาเช่าตามสัญญาแล้ว หรือในกรณีที่ผู้เช่าประพฤติผิดสัญญาเช่าผู้ให้เช่าบอกเลิกสัญญาแล้ว หากผู้เช่ายังไม่ขนย้ายทรัพย์สินออกไปจากสถานที่เช่าพร้อมทั้งส่งมอบพื้นที่แก่ผู้ให้เช่า ผู้เช่ายินยอมเสียค่าปรับให้แก่ผู้ให้เช่าเป็นรายเดือน เดือนละ '), NW(V(C.penalty, 'red', 10, money2b), T(' บาท')), T(' '), NW(T('('), V(C.penalty, 'red', 20, bahtText), T(')')), T(' เรื่อยไปจนกว่าผู้เช่าจะส่งมอบสถานที่เช่าคืนแก่ผู้ให้เช่าในสภาพที่เรียบร้อย')] },
     { k: 'p', in: 1, runs: [T('ในระหว่างสัญญานี้มีผลบังคับใช้อยู่ หากเกิดเหตุสุดวิสัยจนเป็นเหตุให้สัญญานี้ไม่อาจปฏิบัติต่อกันได้แล้ว เช่น ภัยจากธรรมชาติ หรือกรณีที่ดินที่ตั้งอาคารถูกทางราชการเวนคืนเพื่อสาธารณประโยชน์ แล้วสัญญานี้ถือว่าสิ้นสุดหรือระงับไปทันที โดยผู้เช่าจะเรียกร้องค่าเสียหายใดจากผู้ให้เช่าไม่ได้ทั้งสิ้น ยกเว้นกรณีอาคารเกิดความเสียหายจากผู้เช่า ผู้เช่ายังคงต้องจ่ายค่าเช่าอาคารดังกล่าวจนกว่าจะซ่อมแซมเสร็จ')] },
     { k: 'p', in: 1, sp: 1, runs: [B('ข้อที่ 2. '), T('คู่สัญญาตกลงกำหนดชำระค่าเช่าเป็นรายเดือน โดยมีรายละเอียดดังนี้คือ อัตราค่าเช่าเดือนละ '), NW(V(C.rent, 'red', 10, money2b), T(' บาท')), T(' '), NW(T('('), V(C.rent, 'red', 20, bahtText), T(')')),
@@ -302,15 +305,15 @@ function contentWH(C, x) {
   ];
 }
 // เอกสารที่ 1: แผนผังบริเวณ พร้อมกรอบแดงที่คลังที่เช่า (ใช้ผังเดียวกับหน้า "ผังคลัง")
-async function planImage(roomId) {
+async function planImage(roomId, extra = []) {
   try {
     const r = db.get('rooms', roomId), cfg = L.floorOf(r?.floor || 1), src = await L.imageSrc(cfg?.image);
     if (!src) return '';
     const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = src; });
     const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
     const g = c.getContext('2d'); g.drawImage(img, 0, 0);
-    const b = cfg.boxes?.[roomId];
-    if (b) {
+    for (const id of [roomId, ...extra]) {   // คลังหลัก + คลังร่วมในสัญญาเดียวกัน กรอบสีแดงทุกคลัง
+      const b = cfg.boxes?.[id]; if (!b) continue;
       const [x, y, w, h, a = 0] = b.map(Number), W = c.width / 100, H = c.height / 100;
       g.save(); g.translate((x + w / 2) * W, (y + h / 2) * H); g.rotate(a * Math.PI / 180);
       g.lineWidth = Math.max(4, c.width / 300); g.strokeStyle = '#e00000'; g.fillStyle = 'rgba(224,0,0,.12)';
@@ -382,8 +385,8 @@ export async function build(C, t, { forLine = false, getPhoto = null } = {}) {
     x.codeLbl = en ? 'Face scanner access code: ' : 'รหัสเครื่องสแกนใบหน้า: ';
   }
   if (C.kind === 'wh') {   // สัญญาเช่าคลัง: แนบแผนผังบริเวณ (เอกสารที่ 1) + รูปแนบอื่น ไม่มีบัตรผู้อาศัย/ใบตรวจสภาพห้อง
-    const wx = { ids: [], photos: [] }, plan = await planImage(C.room);
-    if (plan) wx.photos.push({ url: plan, label: `เอกสารที่ 1 · แผนผังบริเวณ (คลัง ${C.room} กรอบสีแดง)` });
+    const wx = { ids: [], photos: [] }, plan = await planImage(C.room, C.extraRooms || []);
+    if (plan) wx.photos.push({ url: plan, label: `เอกสารที่ 1 · แผนผังบริเวณ (คลัง ${whRooms(C)} กรอบสีแดง)` });
     for (const p of C.photos || []) { const u = await photoData(p.id); if (u) wx.photos.push({ url: u, label: p.label || '' }); }
     return { blocks: contentWH(C, wx), en: false };
   }  const EN_LBL = { meterE: 'Electricity meter', meterW: 'Water meter', fridge: 'Refrigerator' };

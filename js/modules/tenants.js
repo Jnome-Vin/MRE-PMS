@@ -255,7 +255,9 @@ export function openTenantForm(t, done) {
 export async function moveOut(t, done) {
   const room = db.get('rooms', t.room), rt = M.roomRates(room, t), last = M.readings(t.room)[0] || {}, noW = !!t.selfWater, noE = !!t.selfElec;   // ผู้เช่าขอน้ำ/ไฟเอง: ไม่ต้องจดมิเตอร์ตอนย้ายออก
   let items = [{ name: '', amount: '' }];
-  const box = openModal(`<h3>ย้ายออก — คลัง ${t.room}</h3><p style="margin-top:-8px">${esc(t.name)}</p>
+  // มิเตอร์ตัวอื่นของสัญญานี้ (เช่าหลายหลัง / หลายมาตร): ตารางด้านล่างคิดให้เฉพาะตัวแรก → เตือนให้ใส่ในรายการหัก
+  const rooms = M.roomsText(M.roomsOfTenant(t)), more = M.meterSetup(t, t.room, '9999-12').mx;
+  const box = openModal(`<h3>ย้ายออก — คลัง ${esc(rooms)}</h3><p style="margin-top:-8px">${esc(t.name)}</p>
     <form class="form" onsubmit="return false">
       <label>วันที่ย้ายออก</label><input id="mo-date" type="date" value="${new Date().toISOString().slice(0, 10)}">
     </form>
@@ -263,6 +265,7 @@ export async function moveOut(t, done) {
       <tr ${noW ? 'hidden' : ''}><td>น้ำประปา</td><td class="n"><input id="mo-wp" type="number" value="${last.w ?? ''}"></td><td class="n"><input id="mo-wc" type="number" placeholder="เลขใหม่"></td><td class="n" id="mo-wu">-</td><td class="n">${rt.water}</td><td class="n" id="mo-wa">-</td></tr>
       <tr ${noE ? 'hidden' : ''}><td>ไฟฟ้า</td><td class="n"><input id="mo-ep" type="number" value="${last.e ?? ''}"></td><td class="n"><input id="mo-ec" type="number" placeholder="เลขใหม่"></td><td class="n" id="mo-eu">-</td><td class="n">${rt.elec}</td><td class="n" id="mo-ea">-</td></tr>
     </tbody></table>
+    ${more.length ? `<p class="missing-box" id="mo-more">⚠️ ตารางนี้คิดเฉพาะมิเตอร์ <b>${esc(t.meters?.w?.[0] || t.meters?.e?.[0] || t.room)}</b> — ค่าน้ำ/ไฟของมิเตอร์อื่นให้ใส่ใน "รายการหัก" ด้านล่าง<br>เลขล่าสุด: ${more.map(m => `${m.k === 'w' ? 'น้ำ' : 'ไฟ'} ${esc(m.name || '')} = ${m.prev ?? '-'}`).join(' · ')}</p>` : ''}
     ${noW || noE ? `<p class="missing-box">⚠️ ผู้เช่าขอ${[noW && 'น้ำประปา', noE && 'ไฟฟ้า'].filter(Boolean).join('และ')}เอง — ตรวจว่าโอนมิเตอร์คืนให้ผู้ให้เช่าเรียบร้อยแล้วก่อนคืนเงินประกัน</p>` : ''}
     <p class="note" style="margin-top:-6px" ${noW && noE ? 'hidden' : ''}>เลขเดิม = จดล่าสุด${last.date ? ' ' + thDate(last.date) : ''} (แก้ได้) · เลขตอนออกจะเป็นเลขเริ่มของผู้เช่าคนถัดไป</p>
     <div class="toolbar" style="justify-content:space-between"><b>เงินประกัน${M.depositUsed(t) ? ` <span class="note" style="font-weight:400">(฿${fmt0(t.deposit)} หักชำระบิลไปแล้ว ฿${fmt0(M.depositUsed(t))})</span>` : ''}</b><input class="input" id="mo-dep" type="number" value="${M.depositLeft(t)}" style="width:140px;text-align:right"></div>
@@ -335,7 +338,7 @@ export async function moveOut(t, done) {
       moveOutDoc: d, moveOutSlots: releaseSlots.map(s => ({ id: s.id, plate: s.plate, vehicle: s.vehicle })) };
     await db.put('tenants', rec);
     for (const s of releaseSlots) await db.put('slots', { ...s, room: '', plate: '', vehicle: '' });
-    closeModal(); toast(`คลัง ${t.room} ว่างแล้ว`);
+    closeModal(); toast(`คลัง ${rooms} ว่างแล้ว`);
     if (print) printRefund(rec);
     done?.();
   };
@@ -348,9 +351,10 @@ export const printRefund = t => printRefundDoc(t);
 
 // ยกเลิกการย้ายออก: คืนสถานะผู้เช่า + ช่องจอดเดิม (ถ้ายังว่าง)
 export async function cancelMoveOut(t, done) {
-  if (M.tenantOf(t.room)) return toast(`คลัง ${t.room} มีผู้เช่าใหม่แล้ว ยกเลิกไม่ได้`);
+  const busy = M.roomsOfTenant(t).find(id => M.tenantOf(id));
+  if (busy) return toast(`คลัง ${busy} มีผู้เช่าใหม่แล้ว ยกเลิกไม่ได้`);
   if (!await confirmBox(`ยกเลิกการย้ายออกของ ${t.name} คลัง ${t.room}? ผู้เช่าจะกลับมาเป็นผู้เช่าปัจจุบัน`, 'ยกเลิกการย้ายออก')) return;
-  const { moveOut: _a, moveOutAt: _b, moveOutMeter: _c, moveOutDoc: _d, moveOutSlots, ...rest } = t;
+  const { mergedInto: _m, moveOut: _a, moveOutAt: _b, moveOutMeter: _c, moveOutDoc: _d, moveOutSlots, ...rest } = t;
   await db.put('tenants', { ...rest, active: true });
   const back = [];
   for (const s of moveOutSlots || []) { const cur = db.get('slots', s.id); if (cur && !cur.room) { await db.put('slots', { ...cur, room: t.room, plate: s.plate, vehicle: s.vehicle }); back.push(s.id); } }
@@ -378,7 +382,7 @@ export function openTenantHistory(t, done) {
       <td class="n">${fmt0(c.water)}</td><td class="n">${fmt0(c.elec)}</td><td class="n">${fmt0(c.total)}</td><td>${['paid', 'partial'].includes(s) ? `<button class="pill ${M.BILL_TXT[s][1]} pay-btn" data-pd="${b.id}" title="ดูรายละเอียดการโอน / แก้ไข">${M.BILL_TXT[s][0]} 🔍</button>` : `<span class="pill ${M.BILL_TXT[s][1]}">${M.BILL_TXT[s][0]}</span>`}</td></tr>`; }).join('') || '<tr><td colspan="7" class="note">ไม่มีบิลที่ผูกกับผู้เช่ารายนี้</td></tr>'}
     </tbody></table></div>
     <div class="form-acts"><button class="btn" id="hcontract">📝 สัญญาเช่า</button>${t.moveOutDoc ? '<button class="btn" id="hrefund">🖨️ เอกสารคืนเงิน</button>' : ''}
-      ${!t.active && !M.tenantOf(t.room) && M.pastTenantsOf(t.room)[0]?.id === t.id ? '<button class="btn" id="hcancel">↩ ยกเลิกการย้ายออก</button>' : ''}
+      ${!t.active && !t.mergedInto && !M.tenantOf(t.room) && M.pastTenantsOf(t.room)[0]?.id === t.id ? '<button class="btn" id="hcancel">↩ ยกเลิกการย้ายออก</button>' : ''}
       <button class="btn" id="hx">ปิด</button><button class="btn pri" id="hedit">แก้ไขข้อมูล</button></div>`, { wide: true });
   box.querySelector('#hx').onclick = closeModal;
   box.querySelector('#hedit').onclick = () => openTenantForm(t, done);
@@ -409,8 +413,8 @@ export default {
     <div class="scroll"><table class="tbl"><thead><tr><th>คลัง</th><th>ชื่อ</th><th>โทร</th><th>${filter === 'old' ? 'เข้า – ออก' : 'เข้าพัก'}</th><th class="n">ค่าเช่า</th><th class="n">ประกัน</th><th class="n">ตู้เย็น</th><th class="n">ค่าจอด</th><th>ที่จอด</th><th>บัตร</th><th>LINE</th><th>หมายเหตุ</th></tr></thead><tbody>
     ${list.map(t => { const r = db.get('rooms', t.room);
       const miss = M.missingText(t);
-      return `<tr class="click" data-t="${t.id}"><td><b>${t.room}</b></td><td>${esc(t.name)}${t.occupants?.length ? ` <span class="note">+${t.occupants.length}</span>` : ''}${miss ? ` <span class="pill warn" title="${esc(miss)}">⚠️ ${esc(miss)}</span>` : ''}</td><td>${esc(t.phone)}</td>
-      <td>${thDate(t.since)}${filter === 'old' ? ' – ' + thDate(t.moveOut) : ''}</td>
+      return `<tr class="click" data-t="${t.id}"><td><b>${esc(M.roomsText(M.roomsOfTenant(t), '+'))}</b></td><td>${esc(t.name)}${t.occupants?.length ? ` <span class="note">+${t.occupants.length}</span>` : ''}${miss ? ` <span class="pill warn" title="${esc(miss)}">⚠️ ${esc(miss)}</span>` : ''}</td><td>${esc(t.phone)}</td>
+      <td>${thDate(t.since)}${filter === 'old' ? ' – ' + thDate(t.moveOut) + (t.mergedInto ? ` <span class="pill idle">รวมเข้าสัญญาคลัง ${esc(db.get('tenants', t.mergedInto)?.room || '')}</span>` : '') : ''}</td>
       <td class="n">${fmt0(t.rent ?? r?.rent)}</td><td class="n">${t.deposit ? fmt0(t.deposit) : '-'}</td><td class="n">${t.fridge ? fmt0(t.fridge) : '-'}</td><td class="n">${t.parkingFee ? fmt0(t.parkingFee) : '-'}</td>
       <td>${t.active ? M.slotsOf(t.room).map(s => s.id).join(', ') : ''}</td><td>${t.idPhoto ? '✅' : (t.idNo ? '<span class="pill warn">มีเลข ไม่มีรูป</span>' : '<span class="pill bad">ไม่มี</span>')}</td>
       <td>${t.active && M.lineLinkOf(t.room) ? '✅' : '-'}</td><td class="note" style="max-width:220px;overflow:hidden;text-overflow:ellipsis">${esc(t.note || '')}</td></tr>`; }).join('') || '<tr><td colspan="12" class="empty">ไม่พบข้อมูล</td></tr>'}

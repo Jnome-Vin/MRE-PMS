@@ -53,7 +53,10 @@ export function incomeFull(period) {
 
   // กลุ่มตามมิเตอร์การไฟฟ้า + กลุ่มสุดท้าย = คลังที่ไม่มีในผังมิเตอร์
   const com = Object.fromEntries(common.map(x => [x.id, x])), used = new Set();
-  const groups = CFG.elec.map(([m, ids]) => ({ m, paid: rec.elecPaid?.[m], rows: ids.flatMap(id => { used.add(id); return com[id] ? [{ com: com[id], id }] : (byRoom[id] || []).map(l => ({ l, id })); }) }));
+  const groups = CFG.elec.map(([m, ids]) => ({ m, ids, paid: rec.elecPaid?.[m], rows: ids.flatMap(id => { used.add(id); return com[id] ? [{ com: com[id], id }] : (byRoom[id] || []).map(l => ({ l, id })); }) }));
+  // คลังที่รวมอยู่ในบิลของคลังอื่น (เช่าหลายหลังในสัญญาเดียว)
+  const joinedIn = id => bills.find(b => b.period === period && b.room !== id && (b.rooms || []).includes(id))?.room;
+  groups.forEach(g => { if (!g.rows.length) g.joined = g.ids.map(joinedIn).find(Boolean); });
   const rest = Object.keys(byRoom).filter(id => !used.has(id)).sort((a, b) => a.localeCompare(b, 'th', { numeric: true }));
   if (rest.length) groups.push({ m: '', rows: rest.flatMap(id => byRoom[id].map(l => ({ l, id }))) });
   const lines = Object.values(byRoom).flat(), cw = S(common.map(x => x.w)), ce = S(common.map(x => x.e));
@@ -66,9 +69,10 @@ export function incomeFull(period) {
   const carry = bills.filter(b => b.period < period).flatMap(b => (b.payments || []).filter(p => p.date >= start && p.date <= end).map(p => ({ b, p })))
     .sort((a, b) => a.p.date.localeCompare(b.p.date) || a.b.room.localeCompare(b.b.room));
 
-  const waterOf = id => com[id] ? Number(com[id].w) || 0 : S((byRoom[id] || []).map(l => l.water));
+  const waterOf = id => com[id] ? Number(com[id].w) || 0 : S(lines.map(l => { if (!(l.b.rooms?.length > 1) || !l.c.wParts) return l.b.room === id ? l.water : 0;
+    return S(l.c.wParts.filter(p => (l.b.rooms.includes(p.name) ? p.name : l.b.room) === id).map(p => p.amount)); }));   // บิลรวมหลายคลัง: แยกค่าน้ำตามมิเตอร์ของแต่ละคลัง
   const water = CFG.water.map(([m, ids]) => { const paid = rec.waterPaid?.[m], got = S(ids.map(waterOf)); return { m, ids, paid, got, diff: has(paid) ? r2(got - paid) : null }; });
-  const inWater = new Set(CFG.water.flatMap(x => x[1])), wRest = Object.keys(byRoom).filter(id => !inWater.has(id) && waterOf(id));
+  const inWater = new Set(CFG.water.flatMap(x => x[1])), wRest = [...new Set(lines.flatMap(l => [l.b.room, ...(l.b.rooms || [])]))].filter(id => !inWater.has(id) && waterOf(id));
   const wPaid = S(water.map(x => x.paid)), wGot = S(water.map(x => x.got));
 
   const missing = [...CFG.elec.filter(([m]) => !has(rec.elecPaid?.[m])).map(([m]) => 'การไฟฟ้า ' + m), ...CFG.water.filter(([m]) => !has(rec.waterPaid?.[m])).map(([m]) => 'การประปา ' + m),
@@ -118,8 +122,8 @@ export function html(d) {
       body += `<tr class="com"><td>${esc(c.name)}</td><td class="cod">${c.id === c.name ? '' : esc(c.id)}</td><td></td><td></td><td></td>${td(has(c.w) ? f(c.w) : MISS)}${td(has(c.e) ? f(c.e) : MISS)}${pur}${O ? '<td></td>' : ''}${td(`<b>${f(r2(c.w) + r2(c.e))}</b>`)}<td colspan="5">ส่วนกลาง ไม่มีการโอน</td></tr>`; return; }
     const l = x.l, st = v => v.join('<br>');
     const note = [l.left > 0 ? `<span class="hold">${l.got ? 'คงค้าง' : 'ยกยอดไป'} ${f(l.left)}</span>${l.later.length ? `<span class="sub">จ่ายภายหลัง ${l.later.map(p => thDate(p.date)).join(', ')}</span>` : ''}` : '', l.pays.some(p => p.date < d.period + '-01') ? 'จ่ายล่วงหน้า' : '', esc(l.b.note || '')].filter(Boolean).join('<br>');
-    body += `<tr><td>${esc(l.b.tenantName || '')}</td><td class="cod">${esc(x.id)}</td>${td(F(l.gross))}${td(F(l.wht) + (l.est ? '<span class="sub">ประมาณ 5%</span>' : ''))}${td(F(l.rent))}${td(F(l.water) + meters(l.c.wParts))}${td(F(l.elec) + meters(l.c.eParts))}${pur}${O ? td(F(l.other)) : ''}${td(`<b>${f(l.total)}</b>`)}${td(st(l.pays.map(p => f(p.amount))) || '–')}<td style="white-space:nowrap">${st(l.pays.map(p => thDate(p.date)))}</td>${td(F(l.fine))}<td>${l.pays.filter((p, i, a) => a.findIndex(q => slipKey(q) && slipKey(q) === slipKey(p)) === i || !slipKey(p)).map(p => slipCell(d, p)).join('<br>')}</td><td>${note}</td></tr>`;
-  }) : (body += `<tr class="com"><td colspan="2">ไม่มีบิลในเดือนนี้</td><td colspan="5"></td><td class="n pur">${has(g.paid) ? f(g.paid) : MISS}<span class="sub">มิเตอร์ ${esc(g.m)}</span></td>${O ? '<td></td>' : ''}<td colspan="6"></td></tr>`));
+    body += `<tr><td>${esc(l.b.tenantName || '')}</td><td class="cod">${esc(x.id)}${l.b.rooms?.length > 1 ? `<span class="sub">รวม ${esc(l.b.rooms.filter(q => q !== x.id).join(', '))}</span>` : ''}</td>${td(F(l.gross))}${td(F(l.wht) + (l.est ? '<span class="sub">ประมาณ 5%</span>' : ''))}${td(F(l.rent))}${td(F(l.water) + meters(l.c.wParts))}${td(F(l.elec) + meters(l.c.eParts))}${pur}${O ? td(F(l.other)) : ''}${td(`<b>${f(l.total)}</b>`)}${td(st(l.pays.map(p => f(p.amount))) || '–')}<td style="white-space:nowrap">${st(l.pays.map(p => thDate(p.date)))}</td>${td(F(l.fine))}<td>${l.pays.filter((p, i, a) => a.findIndex(q => slipKey(q) && slipKey(q) === slipKey(p)) === i || !slipKey(p)).map(p => slipCell(d, p)).join('<br>')}</td><td>${note}</td></tr>`;
+  }) : (body += `<tr class="com"><td colspan="2">${g.joined ? 'รวมในบิล ' + esc(g.joined) : 'ไม่มีบิลในเดือนนี้'}</td><td colspan="5"></td><td class="n pur">${has(g.paid) ? f(g.paid) : MISS}<span class="sub">มิเตอร์ ${esc(g.m)}</span></td>${O ? '<td></td>' : ''}<td colspan="6"></td></tr>`));
   body += `<tr class="tot"><td colspan="2">รวม</td>${[t.gross, t.wht, t.rent, t.water, t.elec].map(v => td(f(v))).join('')}${td(f(t.elecPaid), 'pur')}${O ? td(f(t.other)) : ''}${td(f(t.total))}${td(f(t.got))}<td></td>${td(F(t.fine))}<td></td><td>${t.left ? `<span class="hold">ค้าง ${f(t.left)}</span>` : ''}</td></tr>`;
 
   const df = v => v == null ? td('–') : td(f(v), v < 0 ? 'neg' : 'pos'), R = (c, l, x, y) => `<tr class="${c}"><td>${l}</td>${td(x == null ? '' : f(x))}${td(y == null ? '' : f(y))}</tr>`;

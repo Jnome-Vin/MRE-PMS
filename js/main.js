@@ -21,7 +21,7 @@ import * as sec from './core/security.js';
 import { showLock } from './modules/lock.js';
 import * as acc from './core/access.js';
 import { preloadAssets } from './core/docs.js';
-import { migrateData, workingPeriod, rooms as allRooms, tenantOf } from './core/model.js';
+import { migrateData, workingPeriod, rooms as allRooms, tenantOf, isJoinedRoom } from './core/model.js';
 import { checkBirthdays } from './modules/birthdays.js';
 import { printScreen } from './core/print.js';
 import { loadFile as loadLayoutFile } from './core/layout.js';
@@ -227,7 +227,7 @@ function meterDue() {
   if (today < start || today < METER_FROM) return null;
   const billed = new Set(db.all('bills').filter(b => b.period === P).map(b => b.room));
   // ผู้เช่าที่เข้าหลังวันจดรอบนี้ (วันที่ 23 เดือนก่อน) ยังไม่มีบิลงวดนี้ จึงไม่นับ
-  const left = allRooms().filter(r => { const t = r.kind === 'room' && tenantOf(r.id); return t && !billed.has(r.id) && !(t.since && t.since >= start); });
+  const left = allRooms().filter(r => { const t = r.kind === 'room' && tenantOf(r.id); return t && !isJoinedRoom(r.id) && !billed.has(r.id) && !(t.since && t.since >= start); });
   return left.length ? { P, left } : null;
 }
 function meterBar() {

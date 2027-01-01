@@ -19,7 +19,7 @@ export default {
     const late = unpaid.filter(b => M.billState(b) === 'late');
     const tenants = db.all('tenants').filter(t => t.active);
     // ค่าเช่าตามสัญญาผู้เช่า (ถ้ามี) ไม่เช่นนั้นใช้ค่าเช่าของคลัง — ตรงกับที่ใช้ออกบิล
-    const fixed = M.rooms().reduce((a, r) => { const t = M.tenantOf(r.id); return a + (t || r.kind === 'kiosk' ? Number(t?.rent ?? r.rent) || 0 : 0); }, 0)
+    const fixed = M.rooms().filter(r => !M.isJoinedRoom(r.id)).reduce((a, r) => { const t = M.tenantOf(r.id); return a + (t || r.kind === 'kiosk' ? Number(t?.rent ?? r.rent) || 0 : 0); }, 0)
       + tenants.reduce((a, t) => a + (Number(t.fridge) || 0) + (Number(t.parkingFee) || 0), 0);
     const bdays = birthdaysThisMonth();
     const slipBad = db.all('bills').filter(hasSlipIssue);
@@ -125,7 +125,7 @@ function kpiDetail(kind, { unpaid, late }, nav, rerender) {
       <tfoot><tr><td colspan="3"><b>รวม ${list.length} ตู้</b></td><td class="n"><b>${fmt0(sum(list, t => Number(t.fridge) || 0))}</b></td></tr></tfoot></table>`;
   }
   if (kind === 'fixed') {
-    const list = M.rooms().map(r => {
+    const list = M.rooms().filter(r => !M.isJoinedRoom(r.id)).map(r => {   // คลังร่วมนับค่าเช่ารวมที่คลังหลักแล้ว
       const t = M.tenantOf(r.id), rent = t || r.kind === 'kiosk' ? Number(t?.rent ?? r.rent) || 0 : 0;
       return { r, t, rent, fridge: Number(t?.fridge) || 0, park: Number(t?.parkingFee) || 0 };
     }).filter(x => x.rent + x.fridge + x.park);

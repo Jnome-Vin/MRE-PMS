@@ -10,7 +10,12 @@ export const rates = () => ({ water: 15, elec: 6, dueDay: 5, parkingFee: 300, fr
 export const property = () => db.get('settings', 'property') || { name: SITE.name, nameEn: SITE.nameEn || SITE.name };
 
 export const rooms = () => db.all('rooms').sort((a, b) => a.id.localeCompare(b.id));
-export const tenantOf = roomId => db.all('tenants').find(t => t.active && t.room === roomId) || null;
+// ผู้เช่าที่ถือคลังนี้: คลังหลัก (t.room) หรือคลังร่วมในสัญญาเดียวกัน (t.extraRooms) — หนึ่งสัญญาหลายคลัง บิลรวมใบเดียวที่คลังหลัก
+export const tenantOf = roomId => db.all('tenants').find(t => t.active && (t.room === roomId || (t.extraRooms || []).includes(roomId))) || null;
+export const roomsOfTenant = t => !t ? [] : [t.room, ...(t.extraRooms || []).filter(id => id && id !== t.room)];
+// คลังร่วม (ไม่ใช่คลังหลักของสัญญา) — ไม่ออกบิลแยก ไม่นับค่าเช่าซ้ำ
+export const isJoinedRoom = roomId => { const t = tenantOf(roomId); return !!t && t.room !== roomId; };
+export const roomsText = (list, and = 'และ') => { const a = (list || []).filter(Boolean); return a.length < 2 ? (a[0] || '') : a.slice(0, -1).join(', ') + ` ${and} ` + a[a.length - 1]; };
 export const pastTenantsOf = roomId => db.all('tenants').filter(t => !t.active && t.room === roomId).sort((a, b) => String(b.moveOut).localeCompare(String(a.moveOut)));
 export const slotsOf = roomId => db.all('slots').filter(s => s.room === roomId).sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
 // อัตราค่าน้ำ/ไฟต่อหน่วย: ตามสัญญาผู้เช่า → อัตราเฉพาะคลัง → อัตรามาตรฐาน (ตั้งค่า)
@@ -108,10 +113,12 @@ export const overTxt = (flat, over, rate) => ` เหมาจ่าย ${flat} 
 export function billLines(b, lang = langOf(b)) {
   const c = calcBill(b), en = lang === 'en', L = [];
   const m = b.period.split('-');
-  if (b.rent) L.push({ label: en ? 'Room Rental' : 'ค่าเช่าคลัง', sub: `${m[1]}/${en ? m[0] : +m[0] + 543}`, amount: b.rent });   // ไทยใช้ปี พ.ศ.
+  if (b.rent) L.push({ label: en ? 'Room Rental' : 'ค่าเช่าคลัง', sub: `${b.rooms?.length > 1 ? roomsText(b.rooms, en ? '&' : 'และ') + ' · ' : ''}${m[1]}/${en ? m[0] : +m[0] + 543}`, amount: b.rent });   // ไทยใช้ปี พ.ศ.
   const minTxt = en ? ' min.' : ' ขั้นต่ำ';
   // หลายมิเตอร์: แสดงเลขทุกตัว เช่น ( 1200 - 1208 ) + ( 3410 - 3425 ) · คิดตามตารางในสัญญา = ไม่แสดงราคาต่อหน่วย
-  const segs = (k, p, cur) => [[p, cur], ...(b.mx || []).filter(m => m.k === k).map(m => [m.prev, m.cur])].map(([x, y]) => `( ${x} - ${y} )`).join(' + ');
+  // บิลรวมหลายคลัง (b.rooms): ใส่เลขคลังหน้าเลขมิเตอร์ เช่น 288 ( 1200 - 1208 ) + 288/1 ( 3410 - 3425 )
+  const tag = n => b.rooms?.length > 1 && n ? `${n} ` : '';
+  const segs = (k, p, cur) => [[p, cur, b.rooms?.[0]], ...(b.mx || []).filter(m => m.k === k).map(m => [m.prev, m.cur, m.name])].map(([x, y, n]) => `${tag(n)}( ${x} - ${y} )`).join(' + ');
   const overSub = n => en ? ` flat ${b.tier.wAmount} + ${n} × ${b.wRate}` : overTxt(b.tier.wAmount, n, b.wRate);
   const tierTxt = (k, over) => k === 'w' && over ? overSub(over) : en ? ' (contract rate)' : k === 'w' ? ' เหมาจ่ายขั้นต่ำ' : ' ตามตารางขั้นต่ำ';
   // แยก 1 บรรทัดต่อ 1 มิเตอร์
@@ -197,6 +204,7 @@ export const BILL_TXT = { internal: ['ส่วนกลาง', 'idle'], paid: 
 export function roomState(r) {
   if (r.kind === 'office' && !tenantOf(r.id)) return 'common';
   if (!tenantOf(r.id) && r.kind === 'room') return 'vac';
+  if (isJoinedRoom(r.id)) { const main = db.get('rooms', tenantOf(r.id).room); if (main) return roomState(main); }
   const b = db.all('bills').filter(x => x.room === r.id).sort((a, c) => c.period.localeCompare(a.period))[0];
   const s = billState(b);
   return s === 'late' ? 'late' : (s === 'due' || s === 'partial') ? 'due' : 'ok';
@@ -342,4 +350,28 @@ export async function migrateData() {
 export function workingPeriod(d = new Date()) {
   const x = new Date(d.getFullYear(), d.getMonth() + (d.getDate() >= 20 ? 1 : 0), 1);
   return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}`;
+}
+
+// สัญญาหลายคลัง: บิลฉบับร่างใช้ข้อมูลตามสัญญาล่าสุดเสมอ (ชื่อ ค่าเช่า อัตรา จำนวนมิเตอร์ คลังร่วม) — คงเลขมิเตอร์และค่าบริการอื่นที่กรอกไว้
+// ไม่แตะ: บิลที่ออกแล้ว · บิลที่มีการรับชำระ · บิลเดือนที่ผ่านมาแล้ว · บิลของผู้เช่าที่ย้ายออกไปแล้ว
+const openDraft = b => !!b && b.status === 'draft' && !b.legacy && !(b.payments || []).length && b.period >= new Date().toLocaleDateString('sv').slice(0, 7);
+// บิลร่างของคลังที่ถูกรวมเข้าสัญญาอื่นแล้ว: ไม่แสดง ไม่ออกบิลแยก (เลขมิเตอร์ที่จดไว้ย้ายไปอยู่ในบิลของคลังหลัก)
+export const absorbedDraft = b => openDraft(b) && isJoinedRoom(b.room);
+export function syncDraft(b) {
+  if (!openDraft(b)) return b;
+  const own = b.tenantId ? db.get('tenants', b.tenantId) : null, t = own || tenantOf(b.room);
+  if (!t || t.active === false || t.room !== b.room) return b;
+  if (!(b.rooms?.length > 1) && !t.extraRooms?.length) return b;   // สัญญาคลังเดียว: ไม่แตะบิลร่าง
+  const ms = meterSetup(t, b.room, b.period), rt = roomRates(db.get('rooms', b.room), t), ids = roomsOfTenant(t);
+  const { rooms: _r, mx: old = [], selfE: _s, noW: _w, tier: _t, ...o } = b;
+  const mx = ms.mx.map(m => {
+    const e = old.find(x => x.k === m.k && x.name === m.name) || old.find(x => x.k === m.k && x.i === m.i && !db.get('rooms', x.name) && !ids.includes(m.name));
+    // คลังที่เพิ่งรวมเข้ามา: ใช้เลขที่จดไว้แล้วในบิลร่างเดิมของคลังนั้น
+    const j = !e?.j && e?.cur == null && ids.includes(m.name) ? db.get('bills', billId(b.period, m.name)) : null;
+    if (openDraft(j)) return { ...m, prev: (m.k === 'w' ? j.wPrev : j.ePrev) ?? e?.prev ?? m.prev, cur: (m.k === 'w' ? j.wCur : j.eCur) ?? null, j: 1 };
+    return e ? { ...m, prev: e.prev ?? m.prev, cur: e.cur ?? null, ...(e.j ? { j: 1 } : {}) } : m;
+  });
+  return { ...o, tenantId: t.id, tenantName: t.name || '', rent: Number(t.rent ?? db.get('rooms', b.room)?.rent) || 0, wRate: rt.water, eRate: rt.elec,
+    wPrev: (b.noW && !ms.noW ? ms.wPrev : null) ?? b.wPrev ?? ms.wPrev ?? null, ePrev: b.ePrev ?? ms.ePrev ?? null, fridge: Number(t.fridge) || 0, parking: Number(t.parkingFee) || 0,
+    ...(ms.selfE ? { selfE: true } : {}), ...(ms.noW ? { noW: true } : {}), ...(mx.length ? { mx } : {}), ...(ms.tier ? { tier: ms.tier } : {}), ...(ids.length > 1 ? { rooms: ids } : {}) };
 }
