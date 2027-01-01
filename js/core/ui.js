@@ -25,7 +25,7 @@ export function toast(msg, ms = 2600) {
 // sticky = ไม่ปิดเมื่อคลิกพื้นหลัง (ฟอร์มยาว เช่น ทำสัญญา — กันข้อมูลหายเพราะคลิกพลาด)
 export function openModal(html, { wide = false, sticky = false } = {}) {
   const box = $('#modal-box'); box.className = 'modal-box' + (wide ? ' wide' : '');
-  box.style.maxWidth = box.style.width = '';
+  box.style.maxWidth = box.style.width = box.style.left = box.style.top = '';   // เปิดใหม่อยู่กลางจอเสมอ
   if (sticky) box.dataset.sticky = '1'; else delete box.dataset.sticky;
   box.innerHTML = `<button type="button" class="modal-print" title="พิมพ์ป๊อปอัปนี้ (A4)">🖨️</button>` + html;
   $('#modal').classList.add('on'); return box;
@@ -39,6 +39,30 @@ document.addEventListener('click', e => {
   if (e.target.id === 'modal' && downOnBackdrop && !$('#modal-box').dataset.sticky) closeModal();
   downOnBackdrop = false;
 });
+
+// ลากหัวป๊อปอัป (หรือขอบว่าง) เพื่อย้ายหน้าต่าง · ดับเบิลคลิกที่หัว = กลับกลางจอ · หัวหน้าต่างไม่หลุดออกนอกจอ
+const handleOf = e => {
+  const box = $('#modal-box'); if (!box?.contains(e.target) || e.target.closest('button,a,input,select,textarea,label,summary,img,canvas,table,[contenteditable]')) return null;
+  if (e.target.closest('h3') && e.target.closest('h3') === box.querySelector('h3')) return box;
+  if (e.pointerType === 'touch') return null;   // จอสัมผัส: ลากที่หัวเท่านั้น ส่วนอื่นไว้เลื่อนอ่าน
+  const r = box.getBoundingClientRect(), bar = e.clientX > r.left + (box.clientWidth / box.offsetWidth) * r.width;   // แถบเลื่อนด้านขวา ไม่ใช่ที่ลาก
+  return e.target === box && !bar ? box : null;
+};
+function placeBox(box, x, y) {   // x, y = ตำแหน่งมุมซ้ายบนบนจอ
+  const r0 = box.getBoundingClientRect(), L0 = parseFloat(box.style.left) || 0, T0 = parseFloat(box.style.top) || 0, k = r0.width / (box.offsetWidth || 1) || 1;
+  const nx = Math.min(innerWidth - 120, Math.max(120 - r0.width, x)), ny = Math.min(innerHeight - 60, Math.max(0, y));
+  box.style.left = L0 + (nx - r0.left) / k + 'px'; box.style.top = T0 + (ny - r0.top) / k + 'px';
+}
+document.addEventListener('pointerdown', e => {
+  const box = e.button === 0 && handleOf(e); if (!box) return;
+  const r = box.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top, x0 = e.clientX, y0 = e.clientY; let on = false;
+  document.body.style.userSelect = 'none';
+  const move = m => { if (m.pointerId !== e.pointerId || (!on && Math.hypot(m.clientX - x0, m.clientY - y0) < 4)) return; on = true; placeBox(box, m.clientX - dx, m.clientY - dy); };
+  const end = m => { if (m.pointerId !== e.pointerId) return; document.body.style.userSelect = ''; removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); };
+  addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+});
+document.addEventListener('dblclick', e => { const box = handleOf(e); if (box) box.style.left = box.style.top = ''; });
+addEventListener('resize', () => { const b = $('#modal-box'); if (b && (b.style.left || b.style.top)) { const r = b.getBoundingClientRect(); placeBox(b, r.left, r.top); } });
 
 export function confirmBox(msg, okText = 'ยืนยัน') {
   return new Promise(res => {

@@ -30,8 +30,30 @@ const MODULES = [dashboard, floorplan, parking, billing, tenants, reports, users
 document.title = APP.name + ' · ' + APP.product;
 let currentId = 'dashboard', currentArg = null;
 
+// แท็บที่เปิดค้างไว้: ตรวจรุ่นใหม่เองทุก 5 นาที และทุกครั้งที่กลับมาที่แท็บ
+// รุ่นใหม่มาแล้ว → โหลดใหม่ให้เองเฉพาะตอนไม่มีงานค้าง (ไม่มีหน้าต่างเปิด ไม่ได้พิมพ์อะไรไว้ และเพิ่งเปิดหรือไม่ได้ดูแท็บอยู่) นอกนั้นขึ้นแถบให้กดเอง
+let typed = false;
+document.addEventListener('input', e => { if (!e.target.closest?.('.zoomer')) typed = true; }, true);
+function newVersion() {
+  const idle = !typed && !document.querySelector('#modal.on');
+  if (idle && (performance.now() < 15000 || document.visibilityState === 'hidden')) { location.reload(); return; }
+  if (document.getElementById('newver')) return;
+  const b = document.createElement('button');
+  b.id = 'newver'; b.className = 'no-print'; b.type = 'button'; b.textContent = '🔄 มีโปรแกรมรุ่นใหม่ — บันทึกงานที่ทำอยู่ แล้วกดที่นี่';
+  b.style.cssText = 'position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:900;max-width:94vw;padding:10px 18px;border:2px solid #fff;border-radius:10px;background:#c62828;color:#fff;font-family:inherit;font-size:15px;font-weight:600;box-shadow:0 4px 16px rgba(0,0,0,.35);cursor:pointer';
+  b.onclick = () => { if ((typed || document.querySelector('#modal.on')) && !window.confirm('บันทึกงานที่ทำอยู่แล้วใช่ไหม?\nข้อมูลที่ยังไม่บันทึกจะหายไป')) return; location.reload(); };
+  document.body.append(b);
+}
+function watchVersion(reg) {
+  let last = 0;
+  const check = () => { if (!navigator.onLine || Date.now() - last < 60000) return; last = Date.now(); reg.update().catch(() => {}); };
+  setInterval(check, 5 * 60000);
+  window.addEventListener('focus', check);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); else if (document.getElementById('newver')) newVersion(); });
+}
+
 export const nav = {
-  go(id, arg = null) { currentId = id; currentArg = arg; renderShell(); },
+  go(id, arg = null) { typed = false; currentId = id; currentArg = arg; renderShell(); },
   refresh() { renderView(); },
 };
 
@@ -40,9 +62,8 @@ async function boot() {
     // เวอร์ชันใหม่ติดตั้งเสร็จ → โหลดหน้าใหม่ครั้งเดียวให้ใช้ไฟล์ใหม่ทันที
     // Ctrl+Shift+R ทำให้ controller ว่าง จึงดูจากการติดตั้งเดิมด้วย
     const hadController = !!navigator.serviceWorker.controller || !!(await navigator.serviceWorker.getRegistration().catch(() => null))?.active;
-    let reloaded = false;
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
-    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) newVersion(); });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => { watchVersion(r); return r.update(); }).catch(() => {});
   }
   await db.open();
   if (db.isEmpty() && !(await db.meta('seeded'))) await loadSeed();
