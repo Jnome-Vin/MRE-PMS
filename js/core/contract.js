@@ -456,6 +456,8 @@ const CSS = `
 .roomy .ct-sg{grid-template-columns:auto minmax(0,1fr) auto;align-content:start}
 .ct-sg .dl{border-bottom:1.6px dotted #333;height:1.1em;margin-bottom:.35em}.ct-sg .sn{text-align:center;min-height:1.6em;white-space:nowrap}
 .roomy .ct-sg .sn{justify-self:center;width:max-content;max-width:76mm;white-space:normal}
+.roomy .ct-sg .sn.bl{justify-self:stretch;width:auto;max-width:none;position:relative;border-bottom:1.6px dotted #333;height:1.1em;min-height:0;margin:.15em 0 .35em}
+.roomy .sn.bl i{position:absolute;bottom:-.3em;line-height:1;font-style:normal;left:-6px}.roomy .sn.bl i+i{left:auto;right:-6px}
 .ct-rmk{display:flex;align-items:flex-end;gap:2mm;height:2.1em}.ct-rmk i{flex:1;border-bottom:1.6px dotted #333;margin-bottom:.45em}
 .ct-check{display:flex;align-items:center;gap:34px}
 .ct-box{display:inline-block;width:13px;height:15px;border:1.3px solid #000;border-radius:2px;vertical-align:-2px;margin-right:4px;position:relative}
@@ -515,7 +517,7 @@ function blockHtml(b, ctx) {
     case 'sign': {
       const PAREN = b.paren || [1, 0, 1, 1];   // ใส่วงเล็บชื่อผู้ลงนาม (สัญญาห้องพัก: ชื่อผู้ให้เช่าไม่มีวงเล็บ)
       const one = i => { const name = b.names[i], sub = b.subs?.[i];
-        return `<div class="ct-sg">${b.seals && i < 2 ? `<span></span><span class="ct-seal">${b.seals[i] ? '<i></i>ตราประทับ' : ''}</span><span></span>` : ''}<span>${esc(b.sg)}</span><span class="dl"></span><span>${esc(b.roles[i])}</span><span></span><span class="sn">${PAREN[i] ? `(${name ? `<span class="c-blue">${esc(name)}</span>` : `<span class="dots">${'.'.repeat(34)}</span>`})` : esc(name)}</span><span></span>${sub ? `<span></span><span class="sn">${esc(sub)}</span><span></span>` : ''}</div>`; };
+        return `<div class="ct-sg">${b.seals && i < 2 ? `<span></span><span class="ct-seal">${b.seals[i] ? '<i></i>ตราประทับ' : ''}</span><span></span>` : ''}<span>${esc(b.sg)}</span><span class="dl"></span><span>${esc(b.roles[i])}</span><span></span>${b.roomy && PAREN[i] && !name ? '<span class="sn bl"><i>(</i><i>)</i></span>' : `<span class="sn">${PAREN[i] ? `(${name ? `<span class="c-blue">${esc(name)}</span>` : `<span class="dots">${'.'.repeat(34)}</span>`})` : esc(name)}</span>`}<span></span>${sub ? `<span></span><span class="sn">${esc(sub)}</span><span></span>` : ''}</div>`; };
       return `<div class="ct-sign${b.roomy ? ' roomy' : ''}">${[0, 1, 2, 3].map(one).join('')}</div>`;
     }
     case 'meters': if (ctx.wh) return `<div style="display:grid;grid-template-columns:90mm 1fr;padding-left:12mm;text-align:left"><span>${runsHtml(b.l)}</span><span>${runsHtml(b.r)}</span></div>`;   // มิเตอร์น้ำทุกบรรทัดเริ่มตรงกัน
@@ -672,7 +674,8 @@ async function blockDocx(b, ctx) {
         const seal = b.seals && i < 2, mid = (x, o) => P(tab() + x, { tabs: TABS([2130, 'center']), ...o });   // กึ่งกลางเส้นประ
         if (b.roomy) return (seal ? mid(runX({ t: b.seals[i] ? '○' : ' ', c: 'seal', sz: 48 }), { before: 900 }) + mid(runX({ t: b.seals[i] ? 'ตราประทับ' : ' ', b: 1, c: 'seal', sz: 36 }), { before: 500 }) : '') +
           P(runX({ t: b.sg + ' ' }) + tab() + runX({ t: ' ' + role }), { tabs: TABS([half - 450, 'right', 'dot']), before: seal ? 900 : 1000 }) +
-          mid(name ? runX({ t: '(' }) + runX({ t: name, c: 'blue' }) + runX({ t: ')' }) : runX({ t: '(' + '.'.repeat(34) + ')', dots: 1 }), { after: sub ? 0 : 360 }) + (sub ? (sub.length > 36 ? P(runX({ t: sub }), { jc: 'center', after: 360 }) : mid(runX({ t: sub }), { after: 360 })) : '');
+          (name ? mid(runX({ t: '(' }) + runX({ t: name, c: 'blue' }) + runX({ t: ')' }), { after: sub ? 0 : 360 })
+            : P(tab() + runX({ t: '(' }) + tab() + runX({ t: ')' }), { tabs: TABS([490], [half - 1030, 'left', 'dot']), after: sub ? 0 : 360 })) + (sub ? (sub.length > 36 ? P(runX({ t: sub }), { jc: 'center', after: 360 }) : mid(runX({ t: sub }), { after: 360 })) : '');
         return P(runX({ t: b.sg + ' ' }) + tab() + runX({ t: ' ' + role }), { tabs: TABS([half - roleW - 300, 'left', 'dot']), before: 480 }) +
           P(paren ? (name ? runX({ t: '(' }) + runX({ t: name, c: 'blue' }) + runX({ t: ')' }) : runX({ t: '(' + '.'.repeat(34) + ')', dots: 1 })) : runX({ t: name }), { jc: 'center', ind: 0, after: sub ? 0 : 360 }) +
           (sub ? P(runX({ t: sub }), { jc: 'center', after: 360 }) : ''); };
