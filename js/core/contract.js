@@ -257,7 +257,7 @@ function contentWH(C, x) {
     { k: 'p', runs: [T('ทำที่ ' + ADDR())] },
     { k: 'p', in: 1, sp: 1, runs: [T('สัญญานี้ทำขึ้นระหว่าง ' + PN() + (p.taxId ? ' เลขประจำตัวผู้เสียภาษี ' + p.taxId : '') + ' สำนักงานใหญ่ตั้งอยู่เลขที่ ' + ADDR() + ' โดย '), NW(V(C.lessorSigner, 'blue', 30)),
       T(' กรรมการผู้มีอำนาจลงนาม ซึ่งต่อไปในสัญญาเรียกว่า “ผู้ให้เช่า” ฝ่ายหนึ่ง กับ '), ...lessee, T(' ซึ่งต่อไปจะเรียกว่า “ผู้เช่า” อีกฝ่ายหนึ่ง คู่สัญญาทั้งสองฝ่ายตกลงทำ “สัญญาเช่า” โดยมีเงื่อนไขและรายละเอียดที่สำคัญดังต่อไปนี้')] },
-    { k: 'p', in: 1, sp: 1, runs: [B('ข้อที่ 1. '), T('ผู้ให้เช่าตกลงให้เช่า และผู้เช่าตกลงเช่าอาคารคลังสินค้าซึ่งตั้งอยู่ ณ เลขที่ '), C_(whRooms(C), 'red'), T(' ' + siteStreet() + ' เนื้อที่คลังสินค้าโดยประมาณ '), V(C.area, 'red', 8, money), T(' ตารางเมตร ถนนทางเข้า - ออก และลานจอดรถผู้เช่าสามารถใช้ได้ รายละเอียดปรากฏแผนผังบริเวณแนบท้ายสัญญานี้ (เอกสารที่ 1) ซึ่งถือว่าเป็นส่วนหนึ่งของสัญญาเช่าฉบับนี้ ด้วยกำหนดระยะเวลาการเช่า นับตั้งแต่วันที่ '), NW(V(fDate(C.start), 'red', 22)), T(' และสิ้นสุดสัญญาวันที่ '), NW(V(fDate(C.end), 'red', 22))] },
+    { k: 'p', in: 1, sp: 1, runs: [B('ข้อที่ 1. '), T('ผู้ให้เช่าตกลงให้เช่า และผู้เช่าตกลงเช่าอาคารคลังสินค้าซึ่งตั้งอยู่ ณ เลขที่ '), whRooms(C).length < 40 ? NW(C_(whRooms(C), 'red')) : C_(whRooms(C), 'red'), T(' ' + siteStreet() + ' เนื้อที่คลังสินค้าโดยประมาณ '), V(C.area, 'red', 8, money), T(' ตารางเมตร ถนนทางเข้า - ออก และลานจอดรถผู้เช่าสามารถใช้ได้ รายละเอียดปรากฏแผนผังบริเวณแนบท้ายสัญญานี้ (เอกสารที่ 1) ซึ่งถือว่าเป็นส่วนหนึ่งของสัญญาเช่าฉบับนี้ ด้วยกำหนดระยะเวลาการเช่า นับตั้งแต่วันที่ '), NW(V(fDate(C.start), 'red', 22)), T(' และสิ้นสุดสัญญาวันที่ '), NW(V(fDate(C.end), 'red', 22))] },
     { k: 'p', in: 1, runs: [T('เมื่อครบกำหนดระยะเวลาเช่าตามสัญญาแล้ว หรือในกรณีที่ผู้เช่าประพฤติผิดสัญญาเช่าผู้ให้เช่าบอกเลิกสัญญาแล้ว หากผู้เช่ายังไม่ขนย้ายทรัพย์สินออกไปจากสถานที่เช่าพร้อมทั้งส่งมอบพื้นที่แก่ผู้ให้เช่า ผู้เช่ายินยอมเสียค่าปรับให้แก่ผู้ให้เช่าเป็นรายเดือน เดือนละ '), NW(V(C.penalty, 'red', 10, money2b), T(' บาท')), T(' '), NW(T('('), V(C.penalty, 'red', 20, bahtText), T(')')), T(' เรื่อยไปจนกว่าผู้เช่าจะส่งมอบสถานที่เช่าคืนแก่ผู้ให้เช่าในสภาพที่เรียบร้อย')] },
     { k: 'p', in: 1, runs: [T('ในระหว่างสัญญานี้มีผลบังคับใช้อยู่ หากเกิดเหตุสุดวิสัยจนเป็นเหตุให้สัญญานี้ไม่อาจปฏิบัติต่อกันได้แล้ว เช่น ภัยจากธรรมชาติ หรือกรณีที่ดินที่ตั้งอาคารถูกทางราชการเวนคืนเพื่อสาธารณประโยชน์ แล้วสัญญานี้ถือว่าสิ้นสุดหรือระงับไปทันที โดยผู้เช่าจะเรียกร้องค่าเสียหายใดจากผู้ให้เช่าไม่ได้ทั้งสิ้น ยกเว้นกรณีอาคารเกิดความเสียหายจากผู้เช่า ผู้เช่ายังคงต้องจ่ายค่าเช่าอาคารดังกล่าวจนกว่าจะซ่อมแซมเสร็จ')] },
     { k: 'p', in: 1, sp: 1, runs: [B('ข้อที่ 2. '), T('คู่สัญญาตกลงกำหนดชำระค่าเช่าเป็นรายเดือน โดยมีรายละเอียดดังนี้คือ อัตราค่าเช่าเดือนละ '), NW(V(C.rent, 'red', 10, money2b), T(' บาท')), T(' '), NW(T('('), V(C.rent, 'red', 20, bahtText), T(')')),
@@ -313,7 +313,7 @@ function contentWH(C, x) {
     { k: 'p', in: 1, sp: 1, runs: [B('ข้อที่ 17. '), T('บุคคล รถยนต์ หรืออื่นใดที่เข้ามารับ-ส่งสินค้าหรือติดต่อกับผู้เช่า หากได้ทำความเสียหายให้กับอาคาร สิ่งปลูกสร้าง หรือสินทรัพย์ของผู้ให้เช่า ให้เป็นความรับผิดชอบของผู้เช่าในการดำเนินการให้คืนสู่สภาพเดิมโดยเร็ว')] },
     { k: 'p', in: 1, sp: 1, runs: [B('ข้อที่ 18. '), T('ในกรณีที่ข้อตกลงส่วนใดส่วนหนึ่งของสัญญาฉบับนี้ตกเป็นโมฆะ หรือใช้บังคับไม่ได้ตามกฎหมาย หรือไม่สมบูรณ์ไม่ว่าด้วยเหตุประการใด ๆ ให้ถือว่าข้อตกลงในส่วนอื่น ๆ ยังคงมีผลบังคับใช้ผูกพันคู่สัญญา')] },
     { k: 'p', in: 1, sp: 1, runs: [T('สัญญาฉบับนี้ได้ทำขึ้นเป็นสองฉบับ มีข้อความถูกต้องตรงกัน คู่สัญญาได้อ่านและเข้าใจข้อความในสัญญาฉบับนี้โดยตลอดแล้ว เพื่อเป็นหลักฐานคู่สัญญาจึงได้ลงลายมือชื่อและประทับตรา (ถ้ามี) ไว้เป็นสำคัญ ณ วัน เดือน ปี ที่ระบุไว้ข้างต้น')] },
-    { k: 'sign', sg: 'ลงชื่อ', roles: ['ผู้ให้เช่า', 'ผู้เช่า', 'พยาน', 'พยาน'], paren: [1, 1, 1, 1],
+    { k: 'sign', roomy: 1, sg: 'ลงชื่อ', roles: ['ผู้ให้เช่า', 'ผู้เช่า', 'พยาน', 'พยาน'], paren: [1, 1, 1, 1],
       names: [C.lessorSigner, C.proxy ? C.proxyName : co ? C.tenantSigner : C.tenantName, C.witness1, C.witness2],
       subs: [PN(), C.proxy ? `ผู้รับมอบอำนาจ${co ? ' ' + C.tenantName : ''}` : co ? C.tenantName : '', '', ''] },
     ...meterBlocks(C),
@@ -429,7 +429,7 @@ const CSS = `
 .ct-ft{position:absolute!important;left:18mm;right:18mm;bottom:9mm;border-top:2.5px solid #1F4E79}
 .ct-body{flex:1;display:flex;flex-direction:column;padding-bottom:3mm}
 .ct-body.fill{justify-content:space-between}
-.ct-pg p{margin:0}.ct-pg .in{text-indent:12mm}.ct-pg .ind{padding-left:12mm}.ct-pg .sp{margin-top:12px}.ct-pg .ctr{text-align:center}
+.ct-pg p{margin:0}.ct-pg .in{text-indent:12mm}.ct-pg .ind{padding-left:12mm}.ct-pg .gap{margin-top:12px}.ct-pg .ctr{text-align:center}
 .ct-title{display:flex;justify-content:center;position:relative;margin:4px 0 10px}
 .ct-title u{font-size:21px;font-weight:700}
 .ct-room{position:absolute;right:0;top:-6px;border:1.5px solid #000;width:42mm;height:15mm;display:flex;align-items:center;justify-content:center;font-size:21px;font-weight:700;color:#EE0000}
@@ -442,6 +442,7 @@ const CSS = `
 .nw{white-space:nowrap}
 .ct-qr{display:flex;justify-content:center;margin:8px 0}.ct-qr img{height:46mm}
 .ct-sign{display:grid;grid-template-columns:1fr 1fr;gap:12mm 14mm;text-align:left}
+.ct-sign.roomy{margin:18mm 0 9mm;row-gap:20mm}
 .ct-sg{display:grid;grid-template-columns:auto 1fr 18mm;column-gap:2mm;row-gap:1.5mm;align-items:end}
 .ct-pg.en .ct-sg{grid-template-columns:auto 1fr 21mm}
 .ct-sg .dl{border-bottom:1.6px dotted #333;height:1.1em;margin-bottom:.35em}.ct-sg .sn{text-align:center;min-height:1.6em;white-space:nowrap}
@@ -460,6 +461,7 @@ const CSS = `
 .ct-att.one{grid-template-columns:1fr;width:calc(50% - 3mm);margin-left:auto;margin-right:auto}
 .ct-att figure{margin:0;display:flex;flex-direction:column;align-items:center}
 .ct-att .im{width:100%;height:76mm;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.ct-att.solo{grid-template-columns:1fr}.ct-att.solo .im.tall{height:auto}.ct-att.solo img{max-height:205mm;width:100%}.ct-att.solo figcaption{font-size:14px;margin-top:3mm}
 .ct-att .im.id{height:auto;aspect-ratio:85.6/54}.ct-att .im.tall{height:110mm}
 .ct-att img{max-width:100%;max-height:100%;object-fit:contain}
 .ct-att figcaption{font-size:12px;color:#555;margin-top:1mm}
@@ -475,7 +477,8 @@ const KEEP = new RegExp(`(${KEEP_W.join('|')})`), KEEP_ONE = new RegExp(`^(${KEE
 // ห้ามแทรกติดช่องว่างเดิม (ช่องว่างติดกันจะถูกยุบรวม ทำให้ช่องว่างจริงหาย)
 const thJ = s => {
   if (!SEG || !/[฀-๿]/.test(s)) return esc(s);
-  const seg = s.split(KEEP).filter(Boolean).flatMap(p => (KEEP_ONE.test(p) ? [p] : [...SEG.segment(p)].map(x => x.segment)));
+  const seg = s.split(KEEP).filter(Boolean).flatMap(p => (KEEP_ONE.test(p) ? [p] : [...SEG.segment(p)].map(x => x.segment)))
+    .reduce((a, x) => { if (a.length && /^[.,)”]+$/.test(x) && !/\s$/.test(a[a.length - 1])) a[a.length - 1] += x; else a.push(x); return a; }, []);
   // Thai Distributed (แบบ Word): ในคำคั่นทุกตัวอักษรด้วยช่องว่างไม่ตัดบรรทัดขนาด 0 (ยืดได้แต่ไม่ตัดกลางคำ) · ระหว่างคำใช้ช่องว่างปกติขนาด 0 (ตัดบรรทัดได้)
   const dist = w => (/^\s+$/.test(w) ? esc(w) : [...GSEG.segment(w)].map(g => esc(g.segment)).join('<span class="zs"> </span>'));
   return seg.map((x, i) => dist(x) + (i < seg.length - 1 && !/\s$/.test(x) && !/^\s/.test(seg[i + 1]) ? '<span class="zs"> </span>' : '')).join('');
@@ -492,7 +495,7 @@ function blockHtml(b, ctx) {
     case 'title': return `<div class="ct-title"><u>${esc(b.title)}</u><div class="ct-room">${esc(b.room || '')}</div></div>`;
     case 'row2': return `<div class="ct-row2"${b.sp ? ' style="margin-top:14px"' : ''}><span>${runsHtml(b.l)}</span><span>${runsHtml(b.r)}</span></div>`;
     case 'p': { const j = !b.center && !ctx.en;
-      return `<p class="${[b.in ? 'in' : '', b.ind ? 'ind' : '', b.sp ? 'sp' : '', b.center ? 'ctr' : '', j ? 'j' : ''].join(' ')}">${runsHtml(b.runs, j)}</p>`; }
+      return `<p class="${[b.in ? 'in' : '', b.ind ? 'ind' : '', b.sp ? 'gap' : '', b.center ? 'ctr' : '', j ? 'j' : ''].join(' ')}">${runsHtml(b.runs, j)}</p>`; }
     case 'rate': return `<div class="ct-rate"><span>${esc(b.a)}</span><span>${esc(b.b)}</span></div>`;
     case 'items': return `<table class="ct-items">${b.rows.map(([n, r, a]) => `<tr><td style="width:9mm">${n}</td><td>${runsHtml(r)}</td><td class="l">${esc(b.word)}</td><td class="a">${runHtml(a)}</td><td class="u">${esc(b.unit)}</td></tr>`).join('')}</table>`;
     case 'grid': { const sh = i => (b.shade || []).includes(i) ? ' class="sh"' : '';   // eq = ช่องกว้างเท่ากัน · shade = คอลัมน์ "หน่วย" สีฟ้าอ่อน
@@ -503,7 +506,7 @@ function blockHtml(b, ctx) {
       const PAREN = b.paren || [1, 0, 1, 1];   // ใส่วงเล็บชื่อผู้ลงนาม (สัญญาห้องพัก: ชื่อผู้ให้เช่าไม่มีวงเล็บ)
       const one = i => { const name = b.names[i], sub = b.subs?.[i];
         return `<div class="ct-sg"><span>${esc(b.sg)}</span><span class="dl"></span><span>${esc(b.roles[i])}</span><span></span><span class="sn">${PAREN[i] ? `(${name ? `<span class="c-blue">${esc(name)}</span>` : `<span class="dots">${'.'.repeat(34)}</span>`})` : esc(name)}</span><span></span>${sub ? `<span></span><span class="sn">${esc(sub)}</span><span></span>` : ''}</div>`; };
-      return `<div class="ct-sign">${[0, 1, 2, 3].map(one).join('')}</div>`;
+      return `<div class="ct-sign${b.roomy ? ' roomy' : ''}">${[0, 1, 2, 3].map(one).join('')}</div>`;
     }
     case 'meters': return `<div class="ct-row2" style="padding:0 ${ctx.en ? 6 : 12}mm"><span>${runsHtml(b.l)}</span><span>${runsHtml(b.r)}</span></div>`;
     case 'remarks': return `<div class="ct-rmk"><span>${esc(b.label)}</span><i></i></div>` + '<div class="ct-rmk"><i></i></div>'.repeat(b.n - 1);
@@ -517,7 +520,7 @@ function blockHtml(b, ctx) {
       const code = p => p.code != null ? `<div class="fc">${esc(b.codeLbl || '')}${p.code ? `<span class="c-blue">${esc(p.code)}</span>` : `<span class="dots">${'.'.repeat(16)}</span>`}</div>` : '';
       const fig = (p, c) => `<figure><div class="im ${c}"><img src="${p.url}" alt=""></div>${p.label ? `<figcaption>${esc(p.label)}${code(p)}</figcaption>` : ''}</figure>`;
       return `<div><p class="ct-atttl">${esc(b.title)}</p>${b.ids.length ? `<div class="ct-att${b.ids.length === 1 ? ' one' : ''}">${b.ids.map(p => fig(p, 'id')).join('')}</div>` : ''}
-        ${b.photos.length ? `<div class="ct-att">${b.photos.map(p => fig(p, b.tall ? 'tall' : '')).join('')}</div>` : ''}</div>`;
+        ${b.photos.length ? `<div class="ct-att${b.tall && b.photos.length === 1 ? ' solo' : ''}">${b.photos.map(p => fig(p, b.tall ? 'tall' : '')).join('')}</div>` : ''}</div>`;
     }
   }
   return '';
@@ -529,7 +532,7 @@ function pagesOf(blocks) {
   return pages.filter(p => p.blocks.length);
 }
 const headHtml = en => `<div class="ct-hd">${esc(PN(en))}<br>${esc(ADDR(en))}</div>`;
-// สัญญาเช่าคลังที่ข้อความยาว (เช่น พิมพ์การรับเงินต่อท้ายข้อ 3): ถ้าหน้าใดล้น ให้จัดข้อความลงหน้า A4 ใหม่ตามความสูงจริง (หน้าลงนามและเอกสารแนบไม่เปลี่ยน)
+// สัญญาเช่าคลังที่ข้อความยาว (เช่น พิมพ์การรับเงินต่อท้ายข้อ 3): จัดข้อความลงหน้า A4 ให้เต็มหน้าตามความสูงจริง ไม่ล้นและไม่เหลือที่ว่างมาก (เอกสารแนบไม่เปลี่ยน)
 async function refit(pages, ctx) {
   const n = 1 + pages.slice(1).findIndex(p => !p.flow || p.fill), run = pages.slice(0, n || pages.length);
   if (!ctx.wh) return pages;
@@ -540,10 +543,10 @@ async function refit(pages, ctx) {
   document.body.appendChild(host);
   try {
     const pg = host.querySelector('.ct-pg'), top = host.querySelector('.ct-body').getBoundingClientRect().top - pg.getBoundingClientRect().top;
-    const room = pg.getBoundingClientRect().height * (297 - 17) / 297 - top, hs = [...host.querySelectorAll('[data-b]')].map(e => e.getBoundingClientRect().height);
-    let i = 0; if (run.every(p => p.blocks.reduce(a => a + hs[i++], 0) <= room)) return pages;
+    const room = pg.getBoundingClientRect().height * (297 - 12) / 297 - top, hs = [...host.querySelectorAll('[data-b]')].map(e => e.getBoundingClientRect().height);
     // ตารางหรือรายการต้องอยู่หน้าเดียวกับข้อความนำ
-    const units = []; run.flatMap(p => p.blocks).forEach((b, k) => { if (b.k === 'p' || !units.length) units.push({ blocks: [b], h: hs[k] }); else { const u = units[units.length - 1]; u.blocks.push(b); u.h += hs[k]; } });
+    const units = []; run.flatMap(p => p.blocks).forEach((b, k) => { const pv = units[units.length - 1]?.blocks.at(-1), lead = pv?.k === 'p' && pv.runs.reduce((a, x) => a + (x.t || '').length, 0) < 80;   // หัวข้อสั้นต้องอยู่กับเนื้อหาถัดไป
+      if ((['p', 'grid'].includes(b.k) && !lead) || !units.length) units.push({ blocks: [b], h: hs[k] }); else { const u = units[units.length - 1]; u.blocks.push(b); u.h += hs[k]; } });
     const out = []; let used = Infinity;
     for (const u of units) { if (used + u.h > room) { out.push({ fill: false, blocks: [] }); used = 0; } out[out.length - 1].blocks.push(...u.blocks); used += u.h; }
     return [...out, ...pages.slice(run.length)];
@@ -644,7 +647,7 @@ async function blockDocx(b, ctx) {
       const half = Math.floor(W / 2), roleW = en ? 1300 : 1050;
       const PAREN = b.paren || [1, 0, 1, 1];
       const one = i => { const role = b.roles[i], name = b.names[i], paren = PAREN[i], sub = b.subs?.[i];
-        return P(runX({ t: b.sg + ' ' }) + tab() + runX({ t: ' ' + role }), { tabs: TABS([half - roleW - 300, 'left', 'dot']), before: 480 }) +
+        return P(runX({ t: b.sg + ' ' }) + tab() + runX({ t: ' ' + role }), { tabs: TABS([half - roleW - 300, 'left', 'dot']), before: b.roomy ? 1000 : 480 }) +
           P(paren ? (name ? runX({ t: '(' }) + runX({ t: name, c: 'blue' }) + runX({ t: ')' }) : runX({ t: '(' + '.'.repeat(34) + ')', dots: 1 })) : runX({ t: name }), { jc: 'center', ind: 0, after: sub ? 0 : 360 }) +
           (sub ? P(runX({ t: sub }), { jc: 'center', after: 360 }) : ''); };
       return tableX([half, W - half], [cellX(half, one(0)) + cellX(W - half, one(1)), cellX(half, one(2)) + cellX(W - half, one(3))]);
@@ -674,7 +677,8 @@ async function blockDocx(b, ctx) {
       const cell = async (p, mw, mh) => { const [w, h] = fit(await imgSize(p.url), mw, mh); return cellX(half, P(ctx.wr.drawing(ctx.wr.addImage(p.url), w, h), { jc: 'center' }) + cap(p)); };
       const grid = async (list, mw, mh) => { const rows = []; for (let i = 0; i < list.length; i += 2) rows.push((await cell(list[i], mw, mh)) + (list[i + 1] ? await cell(list[i + 1], mw, mh) : cellX(half, P('')))); return rows.length ? tableX([half, W - half], rows) : ''; };
       const ids = b.ids.length === 1 ? tableX([W], [cellX(W, P(ctx.wr.drawing(ctx.wr.addImage(b.ids[0].url), ...fit(await imgSize(b.ids[0].url), 82, 54)), { jc: 'center' }) + cap(b.ids[0]))]) : await grid(b.ids, 82, 54);
-      return P(runX({ t: b.title, b: 1, u: 1, sz: 38 }), { jc: 'center', after: 120 }) + ids + await grid(b.photos, 82, b.tall ? 105 : 72);
+      return P(runX({ t: b.title, b: 1, u: 1, sz: 38 }), { jc: 'center', after: 120 }) + ids
+        + (b.tall && b.photos.length === 1 ? P(ctx.wr.drawing(ctx.wr.addImage(b.photos[0].url), ...fit(await imgSize(b.photos[0].url), 168, 205)), { jc: 'center', after: 120 }) + cap(b.photos[0]) : await grid(b.photos, 82, b.tall ? 105 : 72));
     }
   }
   return '';
@@ -685,10 +689,15 @@ export async function contractDocx(doc) {
   const wr = docxWriter();
   const ctx = { W: TW, en: doc.en, wr, qr, qrSize: qr ? await imgSize(qr) : [4, 3] };
   const parts = [];
-  for (const b of doc.blocks) {
+  // สัญญาเช่าคลัง: ช่องลงชื่อ ตารางอัตรา และข้อความนำ ต้องไม่ถูกแยกคนละหน้า
+  const keep = x => x.replace(/<w:pPr>(?!<w:keepNext)/g, '<w:pPr><w:keepNext/>'), gap = P('');
+  for (const [bi, b] of doc.blocks.entries()) {
     // หน้า 1–3 ของสัญญาให้ Word ตัดหน้าเองตามความยาวข้อความ (บังคับขึ้นหน้าใหม่เฉพาะใบตรวจสภาพห้องและรูปแนบ)
     if (b.k === 'page') { if (parts.length && !b.flow) parts.push(pageBreak); continue; }
-    parts.push(await blockDocx(b, ctx));
+    const x = await blockDocx(b, ctx), nx = doc.blocks[bi + 1]?.k;
+    if (!doc.wh) parts.push(x);
+    else if (b.k === 'grid') parts.push(x.endsWith(gap) ? keep(x.slice(0, -gap.length)) + gap : keep(x));
+    else parts.push(['grid', 'items', 'sign', 'meters'].includes(nx) || (b.k === 'sign' && nx === 'meters') ? keep(x) : x);
   }
   const wmRid = wm ? 'rIdWm' : null, wmBytes = wm ? dataUrlBytes(wm) : null;
   const NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
