@@ -439,7 +439,7 @@ const CSS = `
 .ct-grid .sh{background:#ddebf7;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .ct-pg>*{position:relative}
 .ct-hd{text-align:center;font-weight:700;font-size:16px;line-height:1.6;border-bottom:2.5px solid #1F4E79;padding-bottom:3px;margin:0 -2mm 14px}
-.ct-ft{position:absolute!important;left:18mm;right:18mm;bottom:9mm;border-top:2.5px solid #1F4E79}
+.ct-ft{position:absolute!important;left:18mm;right:18mm;top:285.8mm;padding-top:1mm;border-top:2.5px solid #1F4E79;text-align:right;font-size:12.5px;line-height:1.5;color:#333}
 .ct-body{flex:1;display:flex;flex-direction:column;padding-bottom:3mm}
 .ct-body.fill{justify-content:space-between}
 .ct-pg p{margin:0}.ct-pg .in{text-indent:12mm}.ct-pg .ind{padding-left:12mm}.ct-pg .gap{margin-top:12px}.ct-pg .ctr{text-align:center}
@@ -584,10 +584,12 @@ async function refit(pages, ctx) {
     return [...out, ...pages.slice(run.length)];
   } finally { host.remove(); }
 }
+// เลขหน้ามุมขวาล่างทุกหน้า: หน้าที่ 1 / 7 หน้า
+const pageNo = (en, n, all) => en ? `Page ${n} / ${all}` : `หน้าที่ ${n} / ${all} หน้า`;
 export async function pagesHtml(doc) {
   const [wm, qr] = await Promise.all([asset('brand'), asset('qr')]);
   const ctx = { qr, en: doc.en, wh: doc.wh };
-  return (await refit(pagesOf(doc.blocks), ctx)).map(p => `<div class="ct-pg ${doc.en ? 'en' : ''}">${wm ? `<img class="wm" src="${wm}" alt="">` : ''}${headHtml(doc.en)}<div class="ct-body${p.fill ? ' fill' : ''}${p.tight ? ' tight' : ''}">${p.blocks.map(b => blockHtml(b, ctx)).join('')}</div><div class="ct-ft"></div></div>`).join('');
+  return (await refit(pagesOf(doc.blocks), ctx)).map((p, i, all) => `<div class="ct-pg ${doc.en ? 'en' : ''}">${wm ? `<img class="wm" src="${wm}" alt="">` : ''}${headHtml(doc.en)}<div class="ct-body${p.fill ? ' fill' : ''}${p.tight ? ' tight' : ''}">${p.blocks.map(b => blockHtml(b, ctx)).join('')}</div><div class="ct-ft">${pageNo(doc.en, i + 1, all.length)}</div></div>`).join('');
 }
 const SARABUN = 'https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap';
 export const docStyle = () => `<link href="${SARABUN}" rel="stylesheet"><style>${CSS}</style>`;
@@ -749,7 +751,7 @@ export async function contractDocx(doc) {
   const wmXml = wmRid ? `<w:r><w:drawing><wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="0" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="page"><wp:align>center</wp:align></wp:positionH><wp:positionV relativeFrom="page"><wp:align>center</wp:align></wp:positionV><wp:extent cx="${cx}" cy="${cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="9000" name="Watermark"/><wp:cNvGraphicFramePr/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="9000" name="watermark"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${wmRid}"><a:lum bright="70000" contrast="-70000"/></a:blip><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>` : '';
   const hd = [PN(doc.en), ADDR(doc.en)];
   const header = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr ${NS}>${P(wmXml + runX({ t: hd[0], b: 1 }), { jc: 'center' })}<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="18" w:space="4" w:color="1F4E79"/></w:pBdr><w:spacing w:before="0" w:after="0"/><w:jc w:val="center"/></w:pPr>${runX({ t: hd[1], b: 1 })}</w:p></w:hdr>`;
-  const footer = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${NS}><w:p><w:pPr><w:pBdr><w:top w:val="single" w:sz="18" w:space="4" w:color="1F4E79"/></w:pBdr></w:pPr></w:p></w:ftr>`;
+  const footer = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${NS}><w:p><w:pPr><w:pBdr><w:top w:val="single" w:sz="18" w:space="4" w:color="1F4E79"/></w:pBdr><w:jc w:val="right"/></w:pPr>${pageNo(doc.en, '|PAGE|', '|NUMPAGES|').split('|').map(t => /^(PAGE|NUMPAGES)$/.test(t) ? `<w:fldSimple w:instr=" ${t} ">${runX({ t: '1', sz: 24 })}</w:fldSimple>` : t ? runX({ t, sz: 24 }) : '').join('')}</w:p></w:ftr>`;
   const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${FONT}" w:hAnsi="${FONT}" w:eastAsia="${FONT}" w:cs="${FONT}"/><w:sz w:val="32"/><w:szCs w:val="32"/><w:lang w:val="${doc.en ? 'en-US' : 'th-TH'}" w:bidi="th-TH"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>`;
   const rel = (id, type, target) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${type}" Target="${target}"/>`;
   const docRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rel('rIdStyles', 'styles', 'styles.xml')}${rel('rIdHdr', 'header', 'header1.xml')}${rel('rIdFtr', 'footer', 'footer1.xml')}${wr.media.map(m => rel(m.rid, 'image', 'media/' + m.name)).join('')}</Relationships>`;
