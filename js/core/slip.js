@@ -110,12 +110,27 @@ export function strictAmount(raw) {
   const v = new Set([...t.matchAll(/(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d+)\.(\d{2})(?![\d.,]*\d)/g)].map(m => money(m[0])).filter(x => x > 0));
   return v.size === 1 ? [...v][0] : 0;
 }
-// { amount, date, reference, via } — ค่าที่ไม่แน่ใจจะเป็น 0 / '' เสมอ · google = ฟังก์ชันอ่านข้อความด้วย Google (ถ้าเชื่อมอยู่)
-export async function readSlipStrict(dataUrl, { google, onMsg } = {}) {
+// ชื่อบัญชีผู้รับโอนตามสลิป — ไม่แน่ใจคืน '' ให้ผู้ใช้อ่านเอง ห้ามเดา
+// ใช้ได้เมื่อ 1) ชื่อตรงกับชื่อบริษัทผู้ให้เช่า หรือ 2) อยู่ถัดจากคำว่า "ไปยัง" และแยกจากชื่อผู้โอนได้ชัดเจน (เฉพาะอ่านด้วย Google)
+const nameCore = s => String(s || '').replace(/บริษัท|บจก\.?|บมจ\.?|จำกัด|มหาชน|[\s.()]/g, '').toLowerCase();
+export const samePayee = (a, b) => nameCore(a).length > 2 && nameCore(a) === nameCore(b);
+export function payeeOf(raw, lessor = '', sureText = true) {
+  const TO = /^(?:ไปยัง|ไปที่|ถึง|to)(?![a-z])\s*[:：]?\s*/i, FROM = /^(?:จาก|from)(?![a-z])\s*[:：]?\s*/i;
+  const L = String(raw || '').replace(/ํา/g, 'ำ').split('\n').map(s => s.replace(/[ \t\u00a0]+/g, ' ').trim()).filter(Boolean);
+  const ok = s => /^(?:บริษัท|บจก|บมจ|หจก|ห้างหุ้นส่วน|ร้าน|นาย|นาง|น\. ?ส\.|คุณ|mr|mrs|miss|ms)[\s.]*\S/i.test(s || '') && s.length <= 80 && !/\d{3}|…|\.\.$/.test(s);
+  const same = new Set(L.map(s => s.replace(TO, '')).filter(s => ok(s) && samePayee(s, lessor)));
+  if (same.size) return same.size === 1 ? [...same][0] : '';
+  if (!sureText) return '';
+  const after = re => { const at = L.flatMap((s, i) => re.test(s) ? [i] : []); if (at.length !== 1) return null; const s = L[at[0]].replace(re, '') || L[at[0] + 1]; return ok(s) ? s : null; };
+  const to = after(TO), from = after(FROM);
+  return to && from && to !== from ? to : '';
+}
+// { amount, date, reference, payee, via } — ค่าที่ไม่แน่ใจจะเป็น 0 / '' เสมอ · google = ฟังก์ชันอ่านข้อความด้วย Google (ถ้าเชื่อมอยู่)
+export async function readSlipStrict(dataUrl, { google, onMsg, lessor } = {}) {
   let text = '', words = null, via = '';
   if (google) { onMsg?.('🔍 กำลังอ่านสลิปด้วย Google…'); try { text = await google(dataUrl); via = ' Google'; } catch {} }
   if (!via) { const d = await ocrLocalData(dataUrl, p => onMsg?.(`🔍 กำลังอ่านสลิป… ${p}%`)); text = d.text; words = d.words || []; via = 'ตัวอ่านในเครื่อง'; }
-  const r = parseSlipText(text), out = { amount: strictAmount(text), date: '', reference: words ? '' : r.reference, via };
+  const r = parseSlipText(text), out = { amount: strictAmount(text), date: '', reference: words ? '' : r.reference, payee: payeeOf(text, lessor, !words), via };
   const d = new Date(r.date + 'T00:00:00'), [y, m, dd] = r.date.split('-').map(Number);
   if (r.date && y > 2000 && d.getMonth() + 1 === m && d.getDate() === dd) out.date = r.date;
   if (words) {   // ตัวอ่านในเครื่อง: ตัวเลขต้องมาจากคำที่มั่นใจสูงเท่านั้น

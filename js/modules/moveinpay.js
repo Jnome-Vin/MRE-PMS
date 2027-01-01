@@ -7,7 +7,7 @@ import * as api from '../core/api.js';
 import { isServerMode } from '../core/config.js';
 import { esc, fmt, uid, thDate } from '../core/ui.js';
 import { compress, fileToDataUrl } from './tenants.js';
-import { decodeQR, parseSlipQR, imageHash, slipUses, contractSlipUses, readSlipStrict } from '../core/slip.js';
+import { decodeQR, parseSlipQR, imageHash, slipUses, contractSlipUses, readSlipStrict, samePayee } from '../core/slip.js';
 
 const STAGES = [['book', '1️⃣ เงินจอง'], ['sign', '2️⃣ เงิน ณ วันทำสัญญา']];
 const NAME = { book: 'เงินจอง', sign: 'เงิน ณ วันทำสัญญา' };
@@ -35,18 +35,20 @@ export function payPanel({ el, C, tenantId, docSrc, putDoc, changed }) {
     return `<div class="wh-doc" data-pe="${e.id}" style="border-style:solid;margin-top:8px">
       <div class="hd"><b>${NAME[s]}${P[s].length > 1 ? ` รายการที่ ${i + 1}` : ''}</b><button type="button" class="btn sm" data-prm>ลบรายการ</button></div>
       <div class="seg" style="display:flex;margin:6px 0"><button type="button" class="btn ${tr ? '' : 'pri'}" data-pm="เงินสด">💵 เงินสด</button><button type="button" class="btn ${tr ? 'pri' : ''}" data-pm="โอนเงิน">🏦 เงินโอน</button></div>
-      ${tr ? `<div class="hd"><span>${e.slipId ? '✅ <b>สลิปโอนเงิน</b>' : '⚠️ <b>สลิปโอนเงิน</b> <span class="note">ยังไม่แนบ</span>'}</span><label class="btn sm">📎 ${e.slipId ? 'เปลี่ยนสลิป' : 'แนบสลิป'}<input type="file" accept="image/*" hidden data-pslip></label></div>
+      ${tr ? `<div class="hd"><span>${e.slipId ? '✅ <b>สลิปโอนเงิน</b>' : '⚠️ <b>สลิปโอนเงิน</b> <span class="note">ยังไม่แนบ</span>'}</span><label class="btn sm">📎 ${e.slipId ? 'เปลี่ยนสลิป' : 'แนบสลิป'}<input type="file" accept="image/*" hidden data-pslip></label>${e.slipId && !reading.has(e.id) ? '<button type="button" class="btn sm" data-pread>🔍 อ่านสลิปอีกครั้ง</button>' : ''}</div>
         ${e.slipId ? `<img data-pimg="${e.slipId}" alt="สลิป" style="display:block;max-width:100%;max-height:340px;margin:6px auto;border:1px solid var(--line);border-radius:6px;cursor:zoom-in">` : ''}
         <div data-pnote>${note[e.id] || ''}</div>` : ''}
       <div class="g2"><div><label class="l">จำนวนเงิน (บาท) *</label><input class="f-red ${a('amount')}" data-pk="amount" inputmode="decimal" value="${esc(e.amount ?? '')}"></div>
         <div><label class="l">วันที่รับเงิน *</label><input class="f-blue ${a('date')}" data-pk="date" type="date" max="${today()}" value="${esc(e.date || '')}"></div>
+        ${tr ? `<div class="full"><label class="l">ชื่อบัญชีที่รับโอน (ตามสลิป) *</label><input class="f-blue ${a('payee')}" data-pk="payee" value="${esc(e.payee || '')}" placeholder="ดูชื่อบัญชีปลายทางในสลิป"></div>` : ''}
         <div class="full"><label class="l">${tr ? 'เลขอ้างอิง / หมายเหตุ' : 'หมายเหตุ'} (ไม่บังคับ)</label><input class="f-blue" data-pk="ref" value="${esc(e.ref || '')}"></div></div>
       <div data-pwarn></div></div>`;
   };
   const warn = (e, box) => {
     const d = dupOf(e);
     box.innerHTML = (d ? `<div class="err" style="margin-top:6px">⛔ สลิปนี้${esc(d)} — ใช้ซ้ำไม่ได้</div>` : '')
-      + (mismatch(e) ? `<div style="margin-top:6px;color:var(--bad)">⚠️ ยอดในสลิป ฿${fmt(e.read.amount)} ไม่ตรงกับยอดที่กรอก ฿${fmt(e.amount)}<label style="display:flex;gap:8px;align-items:center;margin-top:4px"><input type="checkbox" data-pack style="width:auto" ${e.ack ? 'checked' : ''}> ตรวจกับสลิปแล้ว ยืนยันยอดที่กรอก</label></div>` : '');
+      + (mismatch(e) ? `<div style="margin-top:6px;color:var(--bad)">⚠️ ยอดในสลิป ฿${fmt(e.read.amount)} ไม่ตรงกับยอดที่กรอก ฿${fmt(e.amount)}<label style="display:flex;gap:8px;align-items:center;margin-top:4px"><input type="checkbox" data-pack style="width:auto" ${e.ack ? 'checked' : ''}> ตรวจกับสลิปแล้ว ยืนยันยอดที่กรอก</label></div>` : '')
+      + (e.method === 'โอนเงิน' && e.payee?.trim() && M.property().legalName && !samePayee(e.payee, M.property().legalName) ? `<div style="margin-top:6px;color:var(--bad)">⚠️ ชื่อบัญชีที่รับโอนไม่ตรงกับชื่อผู้ให้เช่า (${esc(M.property().legalName)}) กรุณาตรวจกับสลิป</div>` : '');
     const k = box.querySelector('[data-pack]'); if (k) k.onchange = () => { e.ack = k.checked; changed(); };
   };
   // สรุปยอด: คำนวณใหม่ทุกครั้งที่ค่าเช่า เงินประกัน หรือยอดรับเปลี่ยน
@@ -83,10 +85,11 @@ export function payPanel({ el, C, tenantId, docSrc, putDoc, changed }) {
       const e = find(box.dataset.pe), s = P.book.includes(e) ? 'book' : 'sign';
       box.querySelector('[data-prm]').onclick = () => { if ((Number(e.amount) > 0 || e.slipId) && !window.confirm('ลบรายการรับเงินนี้ใช่ไหม?')) return; P[s] = P[s].filter(x => x !== e); reading.delete(e.id); draw(); changed(); };
       box.querySelectorAll('[data-pm]').forEach(b => b.onclick = () => { if (e.method === b.dataset.pm) return; if (e.slipId && !window.confirm('เปลี่ยนเป็นเงินสดจะเอาสลิปที่แนบออก ใช่ไหม?')) return;
-        e.method = b.dataset.pm; for (const k of ['slipId', 'slipRef', 'slipHash', 'read', 'auto', 'ack']) delete e[k]; delete note[e.id]; reading.delete(e.id); draw(); changed(); });
+        e.method = b.dataset.pm; for (const k of ['payee', 'slipId', 'slipRef', 'slipHash', 'read', 'auto', 'ack']) delete e[k]; delete note[e.id]; reading.delete(e.id); draw(); changed(); });
       box.querySelectorAll('[data-pk]').forEach(i => i.oninput = () => { const k = i.dataset.pk; e[k] = k === 'amount' ? i.value.replace(/,/g, '').trim() : i.value; if (k === 'amount') e.ack = false;
         e.auto = (e.auto || []).filter(x => x !== k); i.classList.remove('rd-ok', 'rd-no'); warn(e, box.querySelector('[data-pwarn]')); touch(); });
       const f = box.querySelector('[data-pslip]'); if (f) f.onchange = () => f.files[0] && attach(e, f.files[0]);
+      const rr = box.querySelector('[data-pread]'); if (rr) rr.onclick = async () => { let u; try { u = fresh[e.slipId] || await docSrc(e.slipId); } catch {} if (u) readIn(e, e.slipId, u); else { note[e.id] = '<div class="err">เปิดรูปสลิปไม่ได้ กรุณาแนบใหม่</div>'; draw(); } };
       const img = box.querySelector('[data-pimg]'); if (img) { docSrc(e.slipId).then(u => { img.src = u; }); img.onclick = () => { const w = window.open(); if (w) w.document.write(`<img src="${img.src}" style="max-width:100%">`); }; }
       warn(e, box.querySelector('[data-pwarn]'));
     });
@@ -94,18 +97,23 @@ export function payPanel({ el, C, tenantId, docSrc, putDoc, changed }) {
   };
 
   const attach = async (e, file) => {
-    const id = uid('slip-'), on = () => find(e.id) === e && e.slipId === id && el.isConnected;
+    const id = uid('slip-');
     let url; try { url = await compress(await fileToDataUrl(file), 1600); } catch { note[e.id] = '<div class="err">เปิดไฟล์รูปไม่ได้</div>'; return draw(); }
     // ยอด/วันที่ที่ระบบเติมจากสลิปใบเก่าต้องล้างก่อน · ค่าที่ผู้ใช้พิมพ์เองคงไว้
     for (const k of e.auto || []) e[k] = '';
-    Object.assign(e, { slipId: id, slipRef: '', slipHash: '', read: null, auto: [], ack: false }); fresh[id] = url; putDoc(id, url); reading.add(e.id);
+    Object.assign(e, { slipId: id, slipRef: '', slipHash: '', read: null, auto: [], ack: false }); fresh[id] = url; putDoc(id, url);
+    return readIn(e, id, url);
+  };
+  // อ่านสลิป: เติมเฉพาะช่องที่ว่าง ไม่ทับค่าที่กรอกไว้
+  const readIn = async (e, id, url) => {
+    const on = () => find(e.id) === e && e.slipId === id && el.isConnected; e.auto ||= []; reading.add(e.id);
     const say = t => { note[e.id] = `<div class="note">${esc(t)}</div>`; if (on()) { const n = el.querySelector(`[data-pe="${e.id}"] [data-pnote]`); if (n) n.innerHTML = note[e.id]; } };
     note[e.id] = '<div class="note">🔍 กำลังอ่านสลิป…</div>'; draw(); changed();
     let r = { amount: 0, date: '', reference: '' }, err = '';
     try {
       const hash = await imageHash(url); let qr = null; try { qr = parseSlipQR(await decodeQR(url)); } catch {}
-      if (!on()) return; e.slipHash = hash; if (qr) e.slipRef = qr.ref;
-      r = await readSlipStrict(url, { google: isServerMode() && navigator.onLine ? async u => (await api.call('ocrSlip', { dataUrl: u })).text : null, onMsg: say });
+      if (!on()) return; e.slipHash ||= hash; if (qr) e.slipRef ||= qr.ref;
+      r = await readSlipStrict(url, { google: isServerMode() && navigator.onLine ? async u => (await api.call('ocrSlip', { dataUrl: u })).text : null, onMsg: say, lessor: M.property().legalName });
     } catch (x) { err = x.message; }
     if (!on()) { if (find(e.id) !== e || !e.slipId) reading.delete(e.id); return; }
     reading.delete(e.id);
@@ -113,7 +121,8 @@ export function payPanel({ el, C, tenantId, docSrc, putDoc, changed }) {
     if (!e.ref && e.slipRef) e.ref = e.slipRef;
     if (r.amount > 0 && !(Number(e.amount) > 0)) { e.amount = String(r.amount); e.auto.push('amount'); }
     if (r.date && r.date <= today() && !e.date) { e.date = r.date; e.auto.push('date'); }
-    note[e.id] = `<div class="rd-box" style="margin-bottom:6px">${r.amount > 0 ? `✅ ยอดในสลิป <b>฿${fmt(r.amount)}</b>` : '<span class="no">✍️ อ่านยอดเงินไม่ออก — กรุณาดูสลิปแล้วกรอกเอง</span>'}<br>${r.date ? `${r.date > today() ? '⚠️ วันที่ในสลิปเป็นวันในอนาคต กรุณากรอกเอง' : `✅ วันที่โอน <b>${thDate(r.date)}</b>`}` : '<span class="no">✍️ อ่านวันที่ไม่ออก — กรุณากรอกเอง</span>'}
+    if (r.payee && !e.payee?.trim()) { e.payee = r.payee; e.auto.push('payee'); }
+    note[e.id] = `<div class="rd-box" style="margin-bottom:6px">${r.amount > 0 ? `✅ ยอดในสลิป <b>฿${fmt(r.amount)}</b>` : '<span class="no">✍️ อ่านยอดเงินไม่ออก — กรุณาดูสลิปแล้วกรอกเอง</span>'}<br>${r.date ? `${r.date > today() ? '⚠️ วันที่ในสลิปเป็นวันในอนาคต กรุณากรอกเอง' : `✅ วันที่โอน <b>${thDate(r.date)}</b>`}` : '<span class="no">✍️ อ่านวันที่ไม่ออก — กรุณากรอกเอง</span>'}<br>${r.payee ? `✅ ชื่อบัญชีที่รับโอน <b>${esc(r.payee)}</b>` : '<span class="no">✍️ อ่านชื่อบัญชีที่รับโอนไม่ออก — กรุณาดูสลิปแล้วกรอกเอง</span>'}
       <div class="note">${r.via ? `อ่านด้วย${esc(r.via)} · ` : ''}กรุณาเทียบกับสลิปก่อนบันทึก${err ? ' · ' + esc(err) : ''}</div></div>`;
     draw(); changed();
   };
@@ -127,6 +136,7 @@ export function payPanel({ el, C, tenantId, docSrc, putDoc, changed }) {
       if (e.method === 'โอนเงิน' && !e.slipId) return `${n}: จ่ายด้วยเงินโอน กรุณาแนบสลิป`;
       if (!(Number(e.amount) > 0)) return `${n}: กรุณากรอกจำนวนเงิน${e.slipId ? 'ตามสลิป' : ''}`;
       if (!e.date || e.date > today()) return `${n}: กรุณากรอกวันที่รับเงินให้ถูกต้อง`;
+      if (e.method === 'โอนเงิน' && !e.payee?.trim()) return `${n}: กรุณากรอกชื่อบัญชีที่รับโอนตามสลิป`;
       const d = dupOf(e); if (d) return `${n}: สลิปนี้${d} ใช้ซ้ำไม่ได้`;
       if (mismatch(e) && !e.ack) return `${n}: ยอดในสลิปไม่ตรงกับยอดที่กรอก กรุณาแก้ยอด หรือติ๊กยืนยัน`;
     }
@@ -139,7 +149,7 @@ export function payPanel({ el, C, tenantId, docSrc, putDoc, changed }) {
       if (m.left < 0) return `หัก ณ ที่จ่ายมากกว่าส่วนที่ขาด ฿${fmt(m.short)}`;
     }
     const au = all().filter(([, e]) => e.auto?.length);
-    if (au.length && !window.confirm(`ค่าที่ระบบอ่านจากสลิป:\n${au.map(([s, e]) => `• ${NAME[s]} ฿${fmt(e.amount)} วันที่ ${thDate(e.date)}`).join('\n')}\n\nตรวจเทียบกับสลิปแล้วใช่ไหม?`)) return 'cancel';
+    if (au.length && !window.confirm(`ค่าที่ระบบอ่านจากสลิป:\n${au.map(([s, e]) => `• ${NAME[s]} ฿${fmt(e.amount)} วันที่ ${thDate(e.date)}${e.payee ? ` เข้าบัญชี ${e.payee}` : ''}`).join('\n')}\n\nตรวจเทียบกับสลิปแล้วใช่ไหม?`)) return 'cancel';
     for (const [, e] of au) e.auto = [];
     if (!m.short || !P.sign.length) { P.short = ''; P.wht = ''; } else if (P.short !== 'wht') P.wht = '';
     if (!m.over) { P.over = ''; P.overNote = ''; }

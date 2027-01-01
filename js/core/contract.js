@@ -232,7 +232,7 @@ const companyStreet = () => ADDR().replace(/^\s*(เลขที่\s*)?[\d/\-]+
 // ต่อท้ายข้อ 3: การรับเงินจองและเงิน ณ วันทำสัญญา (พิมพ์เฉพาะเมื่อบันทึกรับเงินแล้ว)
 function payLines(C) {
   const m = M.moveIn(C); if (!m || !(m.cash > 0)) return [];
-  const row = name => e => Number(e.amount) > 0 ? [['-', [T(`${name} วันที่ `), C_(fDate(e.date), 'blue'), T(` ชำระโดย${e.method === 'โอนเงิน' ? 'การโอนเงินเข้าบัญชี' : 'เงินสด'}`)], C_(money2(e.amount), 'blue')]] : [];
+  const row = name => e => Number(e.amount) > 0 ? [['-', [T(`${name} วันที่ `), C_(fDate(e.date), 'blue'), T(` ชำระโดย${e.method === 'โอนเงิน' ? 'การโอนเงินเข้าบัญชี' : 'เงินสด'}`), ...(e.method === 'โอนเงิน' && has(e.payee) ? [T(' '), ...(String(e.payee).length < 40 ? [NW(C_(String(e.payee).trim(), 'blue'))] : [C_(String(e.payee).trim(), 'blue')])] : [])], C_(money2(e.amount), 'blue')]] : [];
   const signed = m.sign > 0, back = { transfer: 'ผู้ให้เช่าโอนคืนให้แก่ผู้เช่า', cash: 'ผู้ให้เช่าคืนเป็นเงินสดให้แก่ผู้เช่า', other: 'เป็นค่า' + String(C.pays.overNote || '').trim() }[C.pays.over];
   return [
     { k: 'p', in: 1, runs: [T('ในการทำสัญญานี้ ผู้เช่าต้องชำระเงินประกันตามข้อ 3. จำนวน '), NW(C_(money2(m.dep), 'red'), T(' บาท')), T(' และค่าเช่าเดือนแรกจำนวน '), NW(C_(money2(m.rent), 'red'), T(' บาท')), T(' รวมเป็นเงิน '), NW(C_(money2(m.due), 'red'), T(' บาท')), T(' โดยผู้ให้เช่าได้รับชำระแล้ว ดังนี้')] },
@@ -659,7 +659,9 @@ async function blockDocx(b, ctx) {
     case 'row2': return P(flat(b.l).map(runX).join('') + tab() + flat(b.r).map(runX).join(''), { tabs: TABS([TW, 'right']), before: b.line ? 440 : b.sp ? 240 : 0 });
     case 'p': return P(flat(b.runs).map(runX).join(''), { jc: b.center ? 'center' : jc, first: b.in ? 680 : 0, ind: b.ind ? 680 : 0, before: b.sp ? 200 : 0 });
     case 'rate': return P(runX({ t: b.a }) + tab() + runX({ t: b.b }), { ind: 680, tabs: TABS([2400]) });
-    case 'items': return b.rows.map(([n, r, a]) => P(runX({ t: n }) + tab() + flat(r).map(runX).join('') + tab() + runX({ t: b.word }) + tab() + runX(a) + tab() + runX({ t: b.unit }),
+    // สัญญาคลัง: ใช้ตาราง ข้อความยาวขึ้นบรรทัดใหม่ได้โดยยอดเงินไม่เลื่อน
+    case 'items': if (ctx.wh) return tableX([900, 5950, 1700, 900], b.rows.map(([n, r, a]) => cellX(900, P(runX({ t: n }), { ind: 340 })) + cellX(5950, P(flat(r).map(runX).join(''))) + cellX(1700, P(runX(a), { jc: 'right' })) + cellX(900, P(runX({ t: b.unit }), { ind: 100 }))));
+      return b.rows.map(([n, r, a]) => P(runX({ t: n }) + tab() + flat(r).map(runX).join('') + tab() + runX({ t: b.word }) + tab() + runX(a) + tab() + runX({ t: b.unit }),
       { ind: 340, tabs: TABS([900], [6500], [8550, 'right'], [8750]) })).join('');
     case 'grid': { const n = b.head.length, w = Math.floor((n > 2 ? 8500 : 6000) / n), ws = Array(n).fill(w);
       const cell = (v, bold, i) => cellX(w, P(runX({ t: String(v), b: bold ? 1 : 0, sz: 28 }), { jc: 'center' }), { border: 1, vAlign: 'center' })
