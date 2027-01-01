@@ -8,7 +8,8 @@ import * as K from '../core/contract.js';
 import { compress, fileToDataUrl } from './tenants.js';
 import { editImage, dropZone } from '../core/imgedit.js';
 import { readMeter, canUseClaude } from '../core/meter.js';
-import { pdfPages } from '../core/layout.js';
+import { pdfPages, pdfText } from '../core/layout.js';
+import { readCert, CERT_FIELDS } from '../core/cert.js';
 import { isServerMode } from '../core/config.js';
 import * as api from '../core/api.js';
 
@@ -29,6 +30,8 @@ const CSS = `
 .wh-sw i::after{content:'';position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.15s}
 .wh-sw input:checked+i{background:#16a34a}.wh-sw input:checked+i::after{left:21px}
 .wh-back{border:1px solid #fdba74;background:#fff7ed;border-radius:10px;padding:8px 10px;margin-bottom:8px}
+.rd-box{border:1px solid #bfdbfe;background:#f0f7ff;border-radius:10px;padding:8px 10px;margin-top:8px;font-size:13px}.rd-box .r{display:flex;gap:6px;padding:2px 0;flex-wrap:wrap}.rd-box .no{color:#b45309;font-weight:600}
+.ctm input.rd-ok{background:#fffbe6;border-color:#eab308}.ctm input.rd-no{border:2px solid #ea580c;background:#fff7ed}
 .wh-h{margin:6px 0 2px;font-size:14px}.wh-cnt{display:flex;align-items:center;gap:10px;margin-bottom:4px}.wh-cnt b{min-width:20px;text-align:center}
 .wh-m{display:grid;grid-template-columns:1.1fr 1fr;gap:6px}
 #c-ebox.off,#c-wbox.off{opacity:.5}#c-ebox.off input,#c-ebox.off button,#c-wbox.off input,#c-wbox.off button{pointer-events:none;background:#eef1f4}
@@ -466,7 +469,7 @@ async function openContractWH(tIn = {}, done) {
           <div class="full px-only">${f('proxyName', 'ชื่อผู้รับมอบอำนาจ (ลงนามแทนผู้เช่า)').slice(5, -6)}</div>
           <div class="full co-only"><label class="l">วันที่ออกหนังสือรับรองบริษัท</label><input class="f-blue" type="date" data-k="certDate" value="${esc(C.certDate || '')}"><div class="auto" id="c-certw"></div></div>
         </div>
-        <div id="c-docs" class="wh-docs"></div></div>
+        <div id="c-docs" class="wh-docs"></div><div id="c-read"></div></div>
       <div class="sec"><h4>📄 2. รายละเอียดสัญญา</h4>
         <label class="wh-sw"><input type="checkbox" id="c-legacy" ${C.legacy ? 'checked' : ''}><i></i><span><b>ใช้สัญญาเดิมที่ลงนามแล้ว (ลูกค้าเก่า)</b><br><span class="note">ไม่พิมพ์สัญญาใหม่ · กรอกเลขที่ วันเริ่ม/สิ้นสุด ค่าเช่า และเงินประกันตามสัญญาเดิม แล้วแนบไฟล์สัญญาเดิมในหัวข้อ 1</span></span></label>
         <div class="g2">
@@ -519,12 +522,17 @@ async function openContractWH(tIn = {}, done) {
   const q = s => box.querySelector(s), inp = k => box.querySelector(`[data-k="${k}"]`);
   const setVal = (k, v) => { C[k] = v; const el = inp(k); if (el) el.value = v; };
   const docOf = (forLine = false) => K.build(C, t, { forLine });
+  let certView = false;   // ด้านขวาแสดงหนังสือรับรองไว้เทียบแทนตัวอย่างสัญญา
   let pvTimer, pvSeq = 0;
   // ใช้สัญญาเดิม: ด้านขวาแสดงหน้าสัญญาเดิมที่แนบไว้แทนสัญญาใหม่
   const legacyHtml = async () => { const pg = C.docs.filter(d => d.tag === 'signed');
     return pg.length ? (await Promise.all(pg.map(async d => `<img src="${await docSrc(d.id)}" style="display:block;width:100%;max-width:820px;margin:0 auto 10px;border:1px solid #cbd5e1;background:#fff">`))).join('')
       : '<p class="note" style="padding:20px">📎 ใช้สัญญาเดิม — แนบไฟล์สัญญาเดิมที่ลงนามแล้ว (หัวข้อ 1) แล้วหน้าสัญญาจะแสดงที่นี่</p>'; };
+  const certHtml = async () => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 8px"><b>📄 หนังสือรับรอง — ใช้เทียบกับช่องด้านซ้าย</b><button type="button" class="btn sm" data-rd-back>กลับไปดูสัญญา</button></div>`
+    + (await Promise.all(C.docs.filter(d => d.tag === 'cert').map(async d => `<img src="${await docSrc(d.id)}" style="display:block;width:100%;margin:0 auto 10px;border:1px solid #cbd5e1;background:#fff">`))).join('');
   const preview = () => { clearTimeout(pvTimer); pvTimer = setTimeout(async () => { const seq = ++pvSeq;
+    if (certView && C.docs.some(d => d.tag === 'cert')) { const h = await certHtml(); if (seq === pvSeq && q('#c-pv')) { q('#c-pv').classList.remove('zm'); q('#c-pv').innerHTML = h; q('[data-rd-back]').onclick = () => { certView = false; preview(); }; } return; }
+    q('#c-pv')?.classList.add('zm');
     if (C.legacy) { const h = await legacyHtml(); if (seq === pvSeq && q('#c-pv')) q('#c-pv').innerHTML = h; return; }
     const html = await K.pagesHtml(await docOf()); if (seq === pvSeq && q('#c-pv')) q('#c-pv').innerHTML = `<style>${K.previewCss()}</style>${html}`; }, 350); };
   if (!document.getElementById('ct-font')) document.head.insertAdjacentHTML('beforeend', '<link id="ct-font" href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">');
@@ -596,13 +604,14 @@ async function openContractWH(tIn = {}, done) {
     q('#c-docs').innerHTML = need.length ? `<label class="l" style="margin:0">📎 เอกสารประกอบสัญญา</label>` + need.map(([tag, label]) => {
       const list = C.docs.filter(d => d.tag === tag);
       return `<div class="wh-doc ${list.length ? '' : 'miss'}"><div class="hd"><span>${list.length ? '✅' : '⚠️'} <b>${label}</b>${list.length ? ` <span class="note">${list.length} หน้า</span>` : ' <span class="note">ยังไม่แนบ</span>'}</span>
-        <label class="btn sm">📎 เลือกไฟล์ (รูป / PDF)<input type="file" accept="image/*,application/pdf" multiple hidden data-doc="${tag}"></label></div>
+        ${tag === 'cert' && list.length ? '<button type="button" class="btn sm" data-reread title="อ่านข้อมูลจากหนังสือรับรองอีกครั้ง">🔍 อ่านอีกครั้ง</button>' : ''}<label class="btn sm">📎 เลือกไฟล์ (รูป / PDF)<input type="file" accept="image/*,application/pdf" multiple hidden data-doc="${tag}"></label></div>
         ${list.length ? `<div class="th">${list.map(d => `<span><img data-dimg="${d.id}" alt="${esc(label)}"><button type="button" data-drm="${d.id}" title="ลบหน้านี้">✕</button></span>`).join('')}</div>` : ''}</div>`;
     }).join('') : '';
     q('#c-docs').querySelectorAll('[data-dimg]').forEach(async img => { img.src = await docSrc(img.dataset.dimg); img.onclick = () => { const w = window.open(); if (w) w.document.write(`<img src="${img.src}" style="max-width:100%">`); }; });
     q('#c-docs').querySelectorAll('[data-drm]').forEach(b => b.onclick = () => { C.docs = C.docs.filter(d => d.id !== b.dataset.drm); delete newDocs[b.dataset.drm]; dirty = true; drawDocs(); });
     q('#c-docs').querySelectorAll('[data-doc]').forEach(inp => inp.onchange = async () => {
       const tag = inp.dataset.doc, files = [...inp.files]; if (!files.length) return;
+      const hi = []; let txt = '';
       const lbl = inp.closest('label'); lbl.firstChild.textContent = 'กำลังอ่านไฟล์…';
       try {
         for (const file of files) {
@@ -610,11 +619,47 @@ async function openContractWH(tIn = {}, done) {
           if (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)) { const r = await pdfPages(file); pages = r.pages; if (r.total > r.pages.length) toast(`PDF มี ${r.total} หน้า เก็บไว้ ${r.pages.length} หน้าแรก`, 4000); }
           else pages = [await compress(await fileToDataUrl(file))];
           for (const url of pages) { const id = uid('doc-'); newDocs[id] = url; C.docs.push({ id, tag }); }
+          if (tag === 'cert') {   // อ่านจากรูปที่คมกว่ารูปที่เก็บ + ข้อความในไฟล์ PDF
+            const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+            hi.push(...(isPdf ? (await pdfPages(file, 2400, 3)).pages : [await compress(await fileToDataUrl(file), 2400)]));
+            if (isPdf) txt += await pdfText(file).catch(() => '') + '\n';
+          }
         }
         dirty = true;
       } catch (e) { toast('อ่านไฟล์ไม่ได้: ' + e.message, 5000); }
       drawDocs(); if (C.legacy) preview();
+      if (hi.length) fillFromCert(hi, txt);
     });
+    q('#c-docs').querySelectorAll('[data-reread]').forEach(b => b.onclick = async () => fillFromCert(await Promise.all(C.docs.filter(d => d.tag === 'cert').map(d => docSrc(d.id)))));
+  };
+  // ---- หนังสือรับรอง → เติมช่องผู้เช่า · ไม่เดา: อ่านไม่ออกเว้นว่างให้ผู้ใช้อ่านเอง · ช่องที่กรอกไว้แล้วไม่ทับ ----
+  let rdSeq = 0, rdCheck = new Set();   // rdCheck = ช่องที่ระบบเติมและผู้ใช้ยังไม่ได้ตรวจ
+  const mark = (k, cls) => { const el = inp(k); if (el) { el.classList.remove('rd-ok', 'rd-no'); if (cls) el.classList.add(cls); } };
+  const thD = v => { const [y, m, d] = v.split('-'); return `${+d}/${+m}/${+y + 543}`; };
+  const fillFromCert = async (pages, txt = '') => {
+    const seq = ++rdSeq, el = q('#c-read'), live = () => seq === rdSeq && el.isConnected && C.tenantType !== 'person' && !C.legacy;
+    const say = m => { if (live()) el.innerHTML = `<div class="rd-box">${esc(m)}</div>`; };
+    say('🔍 กำลังอ่านหนังสือรับรอง…');
+    let r; try { r = await readCert(pages.filter(Boolean), txt, say); } catch (e) { r = { persons: [], clause: '', err: e.message }; }
+    if (!live()) { if (seq === rdSeq) el.innerHTML = ''; return; }
+    const diff = {}; rdCheck = new Set();
+    const rows = CERT_FIELDS.map(([k, label]) => {
+      const v = r[k], cur = String(C[k] || '').trim(), same = v && cur.replace(/\s+/g, '') === v.replace(/\s+/g, ''), show = v && (k === 'certDate' ? thD(v) : v);
+      if (v && (!cur || same)) { if (!cur) { setVal(k, v); dirty = true; rdCheck.add(k); mark(k, 'rd-ok'); } else mark(k, ''); return `<div class="r">✅ ${label}: <b>${esc(show)}</b></div>`; }
+      if (v) { diff[k] = v; mark(k, 'rd-no'); return `<div class="r" data-row="${k}"><span class="no">⚠️ ${label}: ในเอกสารเป็น</span> <b>${esc(show)}</b> ไม่ตรงกับที่กรอกไว้ <button type="button" class="btn sm" data-rd-use="${k}">ใช้ตามเอกสาร</button></div>`; }
+      if (!cur) mark(k, 'rd-no');
+      const pick = k === 'tenantSigner' && r.persons.length ? `<div class="full">${r.clause ? `<div class="note">อำนาจลงนาม: ${esc(r.clause)}</div>` : ''}<div class="note">กดเลือกผู้ลงนาม (เลือกได้หลายคน):</div>${r.persons.map(n => `<button type="button" class="chip" data-rd-p="${esc(n)}">${esc(n)}</button>`).join(' ')}</div>` : '';
+      return `<div class="r"><span class="no">✍️ ${label}: ${pick ? 'มีหลายแบบ ให้เลือกเอง' : 'อ่านไม่ออก — กรุณาอ่านจากเอกสารแล้วกรอกเอง'}</span>${cur ? ' <span class="note">(คงค่าที่กรอกไว้)</span>' : ''}${pick}</div>`;
+    });
+    el.innerHTML = `<div class="rd-box"><b>ผลอ่านหนังสือรับรอง</b>${r.via?.length ? ` <span class="note">(${esc(r.via.join(' + '))})</span>` : ''}${r.err ? `<div class="note">${esc(r.err)}</div>` : ''}${rows.join('')}
+      <div class="r note">📞 เบอร์โทรไม่มีในหนังสือรับรอง กรุณากรอกเอง</div>
+      <div class="r"><button type="button" class="btn sm" data-rd-see>📄 เทียบกับเอกสาร</button><button type="button" class="btn sm pri" data-rd-ok ${rdCheck.size ? '' : 'hidden'}>✅ ตรวจแล้ว ถูกต้อง</button></div></div>`;
+    el.querySelectorAll('[data-rd-use]').forEach(b => b.onclick = () => { const k = b.dataset.rdUse; setVal(k, diff[k]); mark(k, ''); dirty = true; b.closest('.r').innerHTML = `✅ ใช้ตามเอกสารแล้ว: <b>${esc(k === 'certDate' ? thD(diff[k]) : diff[k])}</b>`; calc(); });
+    el.querySelectorAll('[data-rd-p]').forEach(b => b.onclick = () => { b.classList.toggle('on'); b.style.cssText = b.classList.contains('on') ? 'background:#dcfce7;border-color:#16a34a;font-weight:700' : '';
+      setVal('tenantSigner', [...el.querySelectorAll('[data-rd-p].on')].map(x => x.dataset.rdP).join(' และ ')); mark('tenantSigner', C.tenantSigner ? '' : 'rd-no'); dirty = true; calc(); });
+    el.querySelector('[data-rd-see]').onclick = () => { certView = true; preview(); };
+    el.querySelector('[data-rd-ok]').onclick = e => { rdCheck.forEach(k => mark(k, '')); rdCheck.clear(); e.target.hidden = true; certView = false; calc(); };
+    certView = true; calc();
   };
   drawDocs();
   q('#c-legacy').onchange = e => { C.legacy = e.target.checked; dirty = true; drawDocs(); calc(); };
@@ -632,11 +677,12 @@ async function openContractWH(tIn = {}, done) {
     if (d.bk != null || e.target.id === 'c-backdate') { C.elecBack = { date: q('#c-backdate').value, readings: [...box.querySelectorAll('[data-bk]')].map(x => x.value) }; dirty = true; return; }
     const k = d.k; if (!k) return;
     const before = C[k]; C[k] = e.target.value; dirty = true;
+    if (CERT_FIELDS.some(x => x[0] === k)) { rdCheck.delete(k); mark(k, ''); }
     if (k === 'rent' && (!C.penalty || C.penalty === before)) setVal('penalty', C.rent);
     if (k === 'start' && C.start) setVal('end', K.oneYearEnd(C.start));
     calc();
   });
-  box.querySelectorAll('#c-type button').forEach(b => b.onclick = () => { C.tenantType = b.dataset.t; dirty = true; drawDocs(); calc(); });
+  box.querySelectorAll('#c-type button').forEach(b => b.onclick = () => { C.tenantType = b.dataset.t; dirty = true; if (C.tenantType === 'person') { rdSeq++; rdCheck.clear(); q('#c-read').innerHTML = ''; CERT_FIELDS.forEach(x => mark(x[0], '')); certView = false; } drawDocs(); calc(); });
   q('#c-room')?.addEventListener('change', e => {
     const r = db.get('rooms', e.target.value) || {}; C.room = t.room = e.target.value;
     if (C.extraRooms.length) { C.extraRooms = []; C.nW = C.nE = 1; C.wNames = []; C.eNames = []; C.wStarts = []; C.eStarts = []; } paintExtra();
@@ -712,6 +758,11 @@ async function openContractWH(tIn = {}, done) {
   });
   paintExtra();
   const save = async () => {
+    if (rdCheck.size) {
+      const l = CERT_FIELDS.filter(([k]) => rdCheck.has(k)).map(x => '• ' + x[1]).join('\n');
+      if (!window.confirm(`ช่องเหล่านี้ระบบอ่านมาจากหนังสือรับรอง:\n${l}\n\nตรวจเทียบกับเอกสารแล้วใช่ไหม?`)) { certView = true; preview(); return false; }
+      rdCheck.forEach(k => mark(k, '')); rdCheck.clear(); certView = false; const ok = q('[data-rd-ok]'); if (ok) ok.hidden = true;
+    }
     if (!String(C.tenantName).trim()) { q('#c-err').textContent = 'กรุณากรอกชื่อผู้เช่า'; inp('tenantName').focus(); return false; }
     if (isNew && M.tenantOf(C.room)) { q('#c-err').textContent = `คลัง ${C.room} มีผู้เช่าแล้ว กรุณาเลือกคลังอื่น`; return false; }
     const taken = C.extraRooms.find(id => M.tenantOf(id) && M.tenantOf(id).id !== t.id && !mergeOf(id));

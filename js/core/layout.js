@@ -115,6 +115,18 @@ export async function pdfPages(file, max = 1600, limit = 6) {
   return { pages: out, total: pdf.numPages };
 }
 
+// ข้อความที่ฝังอยู่ในไฟล์ PDF (ไฟล์สแกนจะได้ค่าว่าง)
+export async function pdfText(file, limit = 3) {
+  await loadPdfJs();
+  const pdf = await window.pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise; let out = '';
+  for (let n = 1; n <= Math.min(pdf.numPages, limit); n++) {
+    let y = null; const tc = await (await pdf.getPage(n)).getTextContent();
+    for (const it of tc.items) { if (y != null && Math.abs(it.transform[5] - y) > 5) out += '\n'; out += it.str; y = it.transform[5]; }
+    out += '\n';
+  }
+  return out;
+}
+
 // จัดกรอบอัตโนมัติเป็นตาราง สำหรับหน่วยเช่าที่ยังไม่มีตำแหน่ง
 export function autoBoxes(ids, ratio = 1.6) {
   const n = ids.length; if (!n) return {};

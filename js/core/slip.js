@@ -94,11 +94,13 @@ export const loadTesseract = () => new Promise((res, rej) => {
   s.onload = () => res(window.Tesseract); s.onerror = () => rej(new Error('โหลดตัวอ่านข้อความไม่ได้ (ต้องต่ออินเทอร์เน็ตครั้งแรก)'));
   document.head.appendChild(s);
 });
-export async function ocrLocal(dataUrl, onProgress) {
+export const ocrLocal = async (dataUrl, onProgress) => (await ocrLocalData(dataUrl, onProgress)).text;
+// { text, words: [{ text, confidence }] }
+export async function ocrLocalData(dataUrl, onProgress) {
   const T = await loadTesseract();
   if (!tessWorker) tessWorker = T.createWorker('tha+eng', 1, { logger: m => m.status === 'recognizing text' && onProgress?.(Math.round(m.progress * 100)) });
   const w = await tessWorker;
-  return (await w.recognize(dataUrl)).data.text;
+  return (await w.recognize(dataUrl)).data;
 }
 
 // ---------- ตรวจสลิปเทียบกับบิล ----------
