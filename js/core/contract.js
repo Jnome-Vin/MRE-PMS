@@ -309,7 +309,7 @@ function contentWH(C, x) {
     ...(C.selfElec   // ผู้เช่าขอไฟฟ้าจากการไฟฟ้าเอง: ไม่มีตารางค่าไฟ
       ? [{ k: 'p', in: 1, runs: [T('8.2 ผู้เช่าจะทำการชำระค่าไฟฟ้าจากทางการไฟฟ้าเอง โดยเมื่อสิ้นสัญญา ผู้เช่าจะต้องเป็นผู้ดำเนินการโอนมิเตอร์ไฟฟ้ามาให้ทางผู้ให้เช่าจนแล้วเสร็จก่อน จึงจะรับเงินประกันคืน')] }]
       : [{ k: 'p', in: 1, runs: [T('8.2 ค่าไฟฟ้า คิดค่าไฟฟ้าในอัตราหน่วยละ '), V(C.eRate, 'red', 6, money2b), T(' บาท ต่อเดือน ทั้งนี้หากผู้เช่าใช้กระแสไฟฟ้าตั้งแต่ 0 - 20 หน่วยของเครื่องวัด ผู้เช่าตกลงที่จะจ่ายค่าไฟฟ้าในเดือนนั้น ๆ ให้แก่ผู้ให้เช่าตามรายละเอียดดังต่อไปนี้')] },
-        { k: 'grid', title: 'อัตราค่ากระแสไฟฟ้า', head: ['หน่วย', 'บาท', 'หน่วย', 'บาท'], rows: eRows, eq: 1, shade: [0, 2] }]),
+        { k: 'grid', title: 'อัตราค่ากระแสไฟฟ้า', head: ['หน่วย', 'บาท', 'หน่วย', 'บาท'], rows: eRows, eq: 1, shade: [0, 2], warm: 1 }]),
     { k: 'page', flow: 1 },
     { k: 'p', in: 1, runs: [T('8.3 ค่าโทรศัพท์ ผู้เช่าเป็นผู้รับผิดชอบในการขอและเป็นผู้ชำระค่าใช้จ่ายเอง ในกรณีที่มีการติดตั้งสายเคเบิล อินเทอร์เน็ต โทรศัพท์ เมื่อสิ้นสุดสัญญาเช่า ผู้เช่าจะรื้อถอนสายออกไป รวมทั้งปิดรูที่เจาะ ตอก หรือดำเนินการอื่นใดเพื่อยึดสายดังกล่าวให้ติดกับอาคารที่เช่า ให้อยู่ในสภาพเดิม')] },
     { k: 'p', in: 1, sp: 1, runs: [B('ข้อที่ 9. '), T('ค่าภาษีที่ดินและสิ่งปลูกสร้าง “ผู้ให้เช่า” เป็นผู้รับผิดชอบ')] },
@@ -443,7 +443,7 @@ const CSS = `
 .ct-grid th,.ct-grid td{border:1px solid #000;padding:1px 10px;text-align:center;font-weight:400}
 .ct-grid th{font-weight:700}
 .ct-grid.eq{table-layout:fixed;width:150mm}.ct-grid.eq td,.ct-grid.eq th{padding:1px 4px}
-.ct-grid .sh{background:#ddebf7;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.ct-grid .sh{background:#ddebf7;-webkit-print-color-adjust:exact;print-color-adjust:exact}.ct-grid .sh.warm{background:#fce4d6}
 .ct-pg>*{position:relative}
 .ct-hd{text-align:center;font-weight:700;font-size:16px;line-height:1.6;border-bottom:2.5px solid #1F4E79;padding-bottom:3px;margin:0 -2mm 14px}
 .ct-ft{position:absolute!important;left:18mm;right:18mm;top:285.8mm;padding-top:1mm;border-top:2.5px solid #1F4E79;text-align:right;font-size:12.5px;line-height:1.5;color:#333}
@@ -527,7 +527,7 @@ function blockHtml(b, ctx) {
       return `<p class="${[b.in ? 'in' : '', b.ind ? 'ind' : '', b.sp ? 'gap' : '', b.center ? 'ctr' : '', j ? 'j' : ''].join(' ')}">${runsHtml(b.runs, j)}</p>`; }
     case 'rate': return `<div class="ct-rate"><span>${esc(b.a)}</span><span>${esc(b.b)}</span></div>`;
     case 'items': return `<table class="ct-items">${b.rows.map(([n, r, a]) => `<tr><td style="width:9mm">${n}</td><td>${runsHtml(r)}</td><td class="l">${esc(b.word)}</td><td class="a">${runHtml(a)}</td><td class="u">${esc(b.unit)}</td></tr>`).join('')}</table>`;
-    case 'grid': { const sh = i => (b.shade || []).includes(i) ? ' class="sh"' : '';   // eq = ช่องกว้างเท่ากัน · shade = คอลัมน์ "หน่วย" สีฟ้าอ่อน
+    case 'grid': { const sh = i => (b.shade || []).includes(i) ? ` class="sh${b.warm ? ' warm' : ''}"` : '';   // eq = ช่องกว้างเท่ากัน · shade = คอลัมน์ "หน่วย" สีฟ้าอ่อน (warm = สีส้มอ่อน ใช้กับตารางค่าไฟ)
       return `<div class="ctr" style="margin-top:4px"><b>${esc(b.title || '')}</b></div><table class="ct-grid${b.eq ? ' eq' : ''}">${b.eq ? `<colgroup>${b.head.map(() => `<col style="width:${(100 / b.head.length).toFixed(3)}%">`).join('')}</colgroup>` : ''}<tr>${b.head.map((h, i) => `<th${sh(i)}>${esc(h)}</th>`).join('')}</tr>${b.rows.map(r => `<tr>${r.map((v, i) => `<td${sh(i)}>${esc(v)}</td>`).join('')}</tr>`).join('')}</table>`; }
     case 'qr': return ctx.qr ? `<div class="ct-qr"><img src="${ctx.qr}" alt="QR"></div>` : '';
     case 'bank': return ctx.bank ? `<div class="ct-bank"><img src="${ctx.bank}" alt="เลขบัญชีรับค่าเช่า"></div>` : '';
@@ -686,7 +686,7 @@ async function blockDocx(b, ctx) {
       { ind: 340, tabs: TABS([900], [6500], [8550, 'right'], [8750]) })).join('');
     case 'grid': { const n = b.head.length, w = Math.floor((n > 2 ? 8500 : 6000) / n), ws = Array(n).fill(w);
       const cell = (v, bold, i) => cellX(w, P(runX({ t: String(v), b: bold ? 1 : 0, sz: 28 }), { jc: 'center' }), { border: 1, vAlign: 'center' })
-        .replace('</w:tcPr>', (b.shade || []).includes(i) ? '<w:shd w:val="clear" w:color="auto" w:fill="DDEBF7"/></w:tcPr>' : '</w:tcPr>');
+        .replace('</w:tcPr>', (b.shade || []).includes(i) ? `<w:shd w:val="clear" w:color="auto" w:fill="${b.warm ? 'FCE4D6' : 'DDEBF7'}"/></w:tcPr>` : '</w:tcPr>');
       return P(runX({ t: b.title || '', b: 1 }), { jc: 'center', before: 120 }) + `<w:tbl><w:tblPr><w:tblW w:w="${w * n}" w:type="dxa"/><w:jc w:val="center"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${ws.map(x => `<w:gridCol w:w="${x}"/>`).join('')}</w:tblGrid><w:tr>${b.head.map((h, i) => cell(h, 1, i)).join('')}</w:tr>${b.rows.map(r => `<w:tr>${r.map((v, i) => cell(v, 0, i)).join('')}</w:tr>`).join('')}</w:tbl>` + P(''); }
     case 'qr': return ctx.qr ? P(ctx.wr.drawing(ctx.wr.addImage(ctx.qr), ...fit(ctx.qrSize, 120, 46)), { jc: 'center', before: 120, after: 120 }) : '';
     case 'bank': return ctx.bank ? P(ctx.wr.drawing(ctx.wr.addImage(ctx.bank), ...fit(ctx.bankSize, 62, 35)), { jc: 'center', before: 120, after: 120 }) : '';
