@@ -417,10 +417,10 @@ export async function build(C, t, { forLine = false, getPhoto = null } = {}) {
     const wx = { ids: [], photos: [] }, plan = await planImage(C.room, C.extraRooms || []);
     if (plan) wx.photos.push({ url: plan, label: `เอกสารที่ 1 · แผนผังบริเวณ (คลัง ${whRooms(C)} กรอบสีแดง)` });
     for (const p of C.photos || []) { const u = await photoData(p.id); if (u) wx.photos.push({ url: u, label: p.label || '' }); }
-    return { blocks: contentWH(C, wx), en: false, wh: true };
+    return { blocks: contentWH(C, wx), en: false, wh: true, name: fileName(C) };
   }  const EN_LBL = { meterE: 'Electricity meter', meterW: 'Water meter', fridge: 'Refrigerator' };
   for (const p of C.photos || []) { const u = await photoData(p.id); if (u) x.photos.push({ url: u, label: (en && EN_LBL[p.tag]) || p.label || '' }); }
-  return { blocks: en ? contentEN(C, x) : contentTH(C, x), en };
+  return { blocks: en ? contentEN(C, x) : contentTH(C, x), en, name: fileName(C) };
 }
 
 // ---------- หน้า A4 (HTML) ----------
@@ -597,7 +597,7 @@ export const docStyle = () => `<link href="${SARABUN}" rel="stylesheet"><style>$
 export const previewCss = () => CSS.replace('@page{size:A4;margin:0}', '');
 
 export async function printContract(doc) {
-  return printInFrame(`${docStyle()}<div id="ct-src" style="font-family:Sarabun;position:absolute;opacity:0">ก0<b>ก0</b></div>${await pagesHtml(doc)}`, d => d.getElementById('ct-src')?.remove());
+  return printInFrame(`${docStyle()}<div id="ct-src" style="font-family:Sarabun;position:absolute;opacity:0">ก0<b>ก0</b></div>${await pagesHtml(doc)}`, d => d.getElementById('ct-src')?.remove(), doc.name);
 }
 
 // ---------- PDF (วาดทีละหน้าในเครื่อง) ----------
@@ -621,7 +621,8 @@ export async function contractPdf(doc, { scale = 2, quality = 0.88 } = {}) {
     return pdf;
   } finally { host.remove(); }
 }
-export const fileName = (C, ext) => `สัญญาเช่า-${C.room}-${String(C.date || '').slice(0, 7)}${C.lang === 'en' ? '-EN' : ''}.${ext}`;
+// ชื่อไฟล์ = เลขที่สัญญา เช่น RAD-MRE70-01 · ยังไม่ได้กรอกเลขที่ → สัญญาเช่า-<คลัง>-<ปี-เดือน>
+export const fileName = (C, ext) => (String(C.contractNo || '').trim() || `สัญญาเช่า-${C.room}-${String(C.date || '').slice(0, 7)}`).replace(/[\\/:*?"<>|]+/g, '-') + (C.lang === 'en' ? '-EN' : '') + (ext ? '.' + ext : '');
 
 // ---------- Word (.docx) ----------
 const xmlEsc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));

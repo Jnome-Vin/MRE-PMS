@@ -21,7 +21,8 @@ export function hideForeign(d) {
 }
 
 // prepare(doc) เรียกหลังโหลดสไตล์/ฟอนต์/รูปเสร็จ ก่อนสั่งพิมพ์ (เช่น ย่อให้พอดีหน้า A4)
-export async function printInFrame(bodyHtml, prepare) {
+// title = ชื่อไฟล์ตั้งต้นตอนเลือก Save as PDF (เบราว์เซอร์ใช้ชื่อของหน้าเว็บ จึงเปลี่ยนชั่วคราวระหว่างพิมพ์)
+export async function printInFrame(bodyHtml, prepare, title = '') {
   const f = document.createElement('iframe');
   f.setAttribute('aria-hidden', 'true');
   f.tabIndex = -1;
@@ -37,7 +38,9 @@ export async function printInFrame(bodyHtml, prepare) {
   try { prepare?.(d); } catch (e) { console.warn(e); }
   hideForeign(d);
   f.contentWindow.focus();
+  const old = document.title;
+  if (title) document.title = f.contentDocument.title = title;
   f.contentWindow.print();
-  setTimeout(() => f.remove(), 1500);   // เอากรอบออกหลังปิดหน้าต่างพิมพ์
+  setTimeout(() => { f.remove(); if (title && document.title === title) document.title = old; }, 1500);   // เอากรอบออกหลังปิดหน้าต่างพิมพ์
   return true;
 }
