@@ -218,7 +218,7 @@ export const meterList = (C, k) => Array.from({ length: meterCount(C, k) }, (_, 
 function meterBlocks(C) {
   const E = C.selfElec ? [] : meterList(C, 'e'), W = C.selfWater ? [] : meterList(C, 'w'), n = Math.max(E.length, W.length, 1);
   const lbl = (m, list, word) => list.length > 1 ? `มิเตอร์${word} (${m.name}) เริ่มต้น ` : `มิเตอร์${word}เริ่มต้น `;
-  return Array.from({ length: n }, (_, i) => ({ k: 'meters',
+  return Array.from({ length: n }, (_, i) => ({ k: 'meters', gap: i > 0,
     l: C.selfElec ? (i ? [] : [C_('ไฟฟ้า: ผู้เช่าขอใช้ไฟฟ้าจากการไฟฟ้าเอง', 'orange')]) : E[i] ? [C_(lbl(E[i], E, 'ไฟ'), 'orange'), V(E[i].start, 'orange', 14)] : [],
     r: C.selfWater ? (i ? [] : [C_('น้ำประปา: ผู้เช่าขอใช้น้ำประปาจากการประปาเอง', 'lblue')]) : W[i] ? [C_(lbl(W[i], W, 'น้ำ'), 'lblue'), V(W[i].start, 'lblue', 14)] : [] }));
 }
@@ -455,6 +455,7 @@ const CSS = `
 .nw{white-space:nowrap}
 .ct-qr{display:flex;justify-content:center;margin:8px 0}.ct-qr img{height:46mm}
 .ct-sign{display:grid;grid-template-columns:1fr 1fr;gap:12mm 14mm;text-align:left}
+.ct-mt{display:grid;grid-template-columns:90mm 1fr;padding-left:12mm;text-align:left}.ct-mt.gp{padding-top:1lh}.ct-mt .e{display:flex;align-items:flex-end;width:64mm}.ct-mt .e i{flex:1 0 12mm;margin:0 0 .42em 1mm;border-bottom:1.5px dotted currentColor}
 .ct-sign.roomy{margin:42mm 0 9mm;gap:20mm 10mm;grid-template-columns:repeat(2,minmax(0,1fr))}
 .ct-seal{position:relative;justify-self:center;white-space:nowrap;color:#a6a6a6;font-size:19px;font-weight:700;height:24mm}
 .ct-seal i{position:absolute;left:50%;top:-20mm;width:6.5mm;height:6.5mm;margin-left:-3.25mm;border:1.6px solid #a6a6a6;border-radius:50%}
@@ -528,7 +529,7 @@ function blockHtml(b, ctx) {
         return `<div class="ct-sg">${b.seals && i < 2 ? `<span></span><span class="ct-seal">${b.seals[i] ? '<i></i>ตราประทับ' : ''}</span><span></span>` : ''}<span>${esc(b.sg)}</span><span class="dl"></span><span>${esc(b.roles[i])}</span><span></span>${b.roomy && PAREN[i] && !name ? '<span class="sn bl"><i>(</i><i>)</i></span>' : `<span class="sn">${PAREN[i] ? `(${name ? `<span class="c-blue">${esc(name)}</span>` : `<span class="dots">${'.'.repeat(34)}</span>`})` : esc(name)}</span>`}<span></span>${sub ? `<span></span><span class="sn">${esc(sub)}</span><span></span>` : ''}</div>`; };
       return `<div class="ct-sign${b.roomy ? ' roomy' : ''}">${[0, 1, 2, 3].map(one).join('')}</div>`;
     }
-    case 'meters': if (ctx.wh) return `<div style="display:grid;grid-template-columns:90mm 1fr;padding-left:12mm;text-align:left"><span>${runsHtml(b.l)}</span><span>${runsHtml(b.r)}</span></div>`;   // มิเตอร์น้ำทุกบรรทัดเริ่มตรงกัน
+    case 'meters': if (ctx.wh) return `<div class="ct-mt${b.gap ? ' gp' : ''}">${[b.l, b.r].map(x => x.at(-1)?.dots ? `<span class="e"><span>${runsHtml(x.slice(0, -1))}</span><i class="c-${x[0].c}"></i></span>` : `<span>${runsHtml(x)}</span>`).join('')}</div>`;   // มิเตอร์น้ำทุกบรรทัดเริ่มตรงกัน จุดไข่ปลาจบตรงกัน เว้น 1 บรรทัดระหว่างมิเตอร์
       return `<div class="ct-row2" style="padding:0 ${ctx.en ? 6 : 12}mm"><span>${runsHtml(b.l)}</span><span>${runsHtml(b.r)}</span></div>`;
     case 'remarks': return `<div class="ct-rmk"><span>${esc(b.label)}</span><i></i></div>` + '<div class="ct-rmk"><i></i></div>'.repeat(b.n - 1);
     case 'check': return `<div class="ct-check"><span><span class="ct-box t"></span>${esc(b.before)}</span><span><span class="ct-box"></span>${esc(b.after)}</span><span>${runsHtml(b.date)}</span></div>`;
@@ -694,7 +695,9 @@ async function blockDocx(b, ctx) {
           (sub ? P(runX({ t: sub }), { jc: 'center', after: 360 }) : ''); };
       return tableX([half, W - half], [cellX(half, one(0)) + cellX(W - half, one(1)), cellX(half, one(2)) + cellX(W - half, one(3))]);
     }
-    case 'meters': return P(flat(b.l).map(runX).join('') + tab() + flat(b.r).map(runX).join(''), { ind: 680, tabs: TABS(ctx.wh ? [Math.floor(TW / 2) + 680] : [TW - 680, 'right']), before: 240, after: 240 });
+    case 'meters': if (ctx.wh) { const m = Math.floor(TW / 2) + 680, end = x => x.at(-1)?.dots, run = x => end(x) ? x.slice(0, -1).map(runX).join('') + tab({ c: x[0].c }) : flat(x).map(runX).join('');
+      return P(run(b.l) + tab() + run(b.r), { ind: 680, tabs: TABS(...(end(b.l) ? [[4308, 'left', 'dot']] : []), [m], ...(end(b.r) ? [[m + 3628, 'left', 'dot']] : [])), before: 240, after: 240 }); }
+      return P(flat(b.l).map(runX).join('') + tab() + flat(b.r).map(runX).join(''), { ind: 680, tabs: TABS([TW - 680, 'right']), before: 240, after: 240 });
     case 'remarks': return P(runX({ t: b.label + ' ' }) + tab(), { tabs: TABS([TW, 'right', 'dot']) }) + Array(b.n - 1).fill(P(tab(), { tabs: TABS([TW, 'right', 'dot']) })).join('');
     case 'check': return P(runX({ t: '☑ ', c: 'red' }) + runX({ t: b.before }) + tab() + runX({ t: '☐ ' + b.after }) + tab() + flat(b.date).map(runX).join(''), { tabs: TABS([2200], [4300]), after: 200 });
     case 'room1': {
