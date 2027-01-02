@@ -190,7 +190,7 @@ function planHtml(all) {
   const canvas = hasCanvas ? `<div class="fp ${draft ? 'edit' : ''} ${cfg.image ? 'has-img' : ''}" id="fp" style="aspect-ratio:${cfg.ratio || 1.6}">
       <img class="fp-bg" id="fp-bg" alt="" hidden>
       ${(cfg.notes || []).map((n, i) => `<div class="fp-note" data-note="${i}" style="${pos(n.box)}">${esc(n.text)}${handle}</div>`).join('')}
-      ${placed.map(r => cell(r).replace('<div class="room ', `<div style="${pos(boxes[r.id])}" class="room fp-room `).replace(/<\/div>\s*$/, handle + '</div>')).join('')}
+      ${placed.map(r => cell(r).replace('<div class="room ', `<div style="${pos(boxes[r.id])}${!draft && SITE.labelPad?.[r.id] ? `;padding:${SITE.labelPad[r.id].map(v => v + '%').join(' ')}` : ''}" class="room fp-room `).replace(/<\/div>\s*$/, handle + '</div>')).join('')}
     </div>` : '';
   const tray = rest.length ? `${hasCanvas ? `<p class="note" style="margin:12px 0 0">${draft ? `ยังไม่ได้วางบนผัง — กดที่${UNIT}เพื่อวางลงผัง` : `${UNIT}ที่ยังไม่ได้วางบนผัง`}</p>` : ''}<div class="ground">${rest.map(cell).join('')}</div>` : '';
   return `<div>${canvas}${tray}${!hasCanvas && !rest.length ? `<div class="card empty">${FLOOR}นี้ยังไม่มี${UNIT} — เพิ่มได้ที่ ตั้งค่า → จัดการ${UNIT}</div>` : ''}</div>`;

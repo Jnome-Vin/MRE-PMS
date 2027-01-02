@@ -46,6 +46,10 @@ export async function loadFile() {
       let changed = Object.keys(add).length > 0;
       for (const [f, c] of Object.entries(j.floors)) {
         if (c?.renameFrom && c.name && floors[f]?.name === c.renameFrom) { floors[f] = { ...floors[f], name: String(c.name) }; changed = true; }
+        // boxesFrom = กรอบตั้งต้นรุ่นก่อน: เปลี่ยนเป็นกรอบใหม่เฉพาะหน่วยที่ยังอยู่ตำแหน่งเดิม หน่วยที่เจ้าของเคยลากปรับเองไม่แตะ
+        const was = floors[f]?.image === c?.image ? normalize({ floors: { [f]: { boxes: c.boxesFrom } } })[f]?.boxes || {} : {};
+        const moved = Object.entries(was).filter(([id, b]) => c.boxes?.[id] && JSON.stringify(floors[f].boxes?.[id]) === JSON.stringify(b));
+        if (moved.length) { floors[f] = { ...floors[f], boxes: { ...floors[f].boxes, ...Object.fromEntries(moved.map(([id]) => [id, box(c.boxes[id])])) } }; changed = true; }
       }
       if (!changed) return false;
       await db.put('settings', { ...cur, floors });
